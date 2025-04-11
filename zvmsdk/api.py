@@ -1,6 +1,7 @@
 #  Copyright Contributors to the Feilong Project.
 #  SPDX-License-Identifier: Apache-2.0
 
+# Copyright 2025 Contributors to the Feilong Project
 # Copyright 2017,2025 IBM Corp.
 #
 #    Licensed under the Apache License, Version 2.0 (the "License"); you may
@@ -544,7 +545,7 @@ class SDKAPI(object):
         :param dict image_meta:
                a dictionary to describe the image info, such as checksum,
                os_version. For example:
-               {'os_version': 'rhel6.2',
+               {'os_version': 'rhel8.9',
                'checksum': '<sha512-hex-value>',
                'disk_type': 'DASD'}
         :param string remote_host:
