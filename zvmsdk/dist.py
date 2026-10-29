@@ -459,6 +459,9 @@ class rhel(LinuxDist):
     def _append_udev_rules_file(self, cfg_files, base_vdev):
         pass
 
+    def create_active_net_interf_cmd(self):
+        return 'systemctl start zvmguestconfigure.service'
+
     def _enable_network_interface(self, device, ip, broadcast):
         return ''
 
@@ -540,9 +543,6 @@ class rhel7(rhel):
             activeIP_str = 'ip addr add %s dev %s\n' % (ip, device)
         activeIP_str += 'ip link set dev %s up\n' % device
         return activeIP_str
-
-    def create_active_net_interf_cmd(self):
-        return 'systemctl start zvmguestconfigure.service'
 
     def _get_clean_command(self):
         files = os.path.join(self._get_network_file_path(),
@@ -639,39 +639,35 @@ class rhel9(rhel):
 
     def _get_clean_command(self):
         # TODO(eric): ADD MODERN DISTRIBUTIONS
-        pass
+        return ''
 
     def _get_device_filename(self, vdev):
         # TODO(eric): ADD MODERN DISTRIBUTIONS
-        pass
-
-    def create_active_net_interf_cmd(self):
-        # TODO(eric): ADD MODERN DISTRIBUTIONS
-        pass
+        return ''
 
     def get_scp_string(self, root, fcp, wwpn, lun):
         # TODO(eric): ADD MODERN DISTRIBUTIONS
-        pass
+        return ''
 
     def get_zipl_script_lines(self, image, ramdisk, root, fcp, wwpn, lun):
         # TODO(eric): ADD MODERN DISTRIBUTIONS
-        pass
+        return ''
 
     def get_znetconfig_contents(self, vdev_list):
         # TODO(eric): ADD MODERN DISTRIBUTIONS
-        pass
+        return ''
 
     def get_volume_attach_configuration_cmds(self, fcp_list, target_wwpns,
                                              target_lun, multipath,
                                              mount_point):
         # TODO(eric): ADD MODERN DISTRIBUTIONS
-        pass
+        return ''
 
     def get_volume_detach_configuration_cmds(self, fcp_list, target_wwpns,
                                              target_lun, multipath,
                                              mount_point, connections):
         # TODO(eric): ADD MODERN DISTRIBUTIONS
-        pass
+        return ''
 
     def get_neth_cfg(self, network, intf_name):
         """Return (filename, cfg_str) for a NETH NetworkManager keyfile."""
@@ -714,8 +710,7 @@ class rhel9(rhel):
 class rhel10(rhel9):
     # TODO(eric): ADD MODERN DISTRIBUTIONS
     pass
-=======
->>>>>>> 687009ff (Upgrade distribution versions)
+
 
 class rhcos(LinuxDist):
     def create_coreos_parameter(self, network_info, userid=''):
