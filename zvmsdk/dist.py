@@ -173,12 +173,15 @@ class LinuxDist(object):
                 cmd_strings += cmd_str
             if net_cmd is not None:
                 net_enable_cmd += net_cmd
-            if len(dns_str) > 0:
-                dns_cfg_str += dns_str
+            # the interfaces often share their DNS servers: list each
+            # server only once
+            for line in dns_str.splitlines(True):
+                if line not in dns_cfg_str:
+                    dns_cfg_str += line
             if len(route_str) > 0:
                 route_cfg_str += route_str
 
-        if len(dns_cfg_str) > 0:
+        if len(dns_cfg_str) > 0 and file_name_dns:
             cfg_files.append((file_name_dns, dns_cfg_str))
         cmd_strings = self._append_udev_info(cmd_strings, cfg_files,
                                              file_name_route,
@@ -736,7 +739,9 @@ class LinuxNetworkManagerDist(LinuxDist):
                  address_data.lower()))
 
     def _get_dns_filename(self):
-        return '/etc/resolv.conf'
+        # the DNS servers are in the keyfiles, and NetworkManager writes
+        # /etc/resolv.conf itself
+        return ''
 
     def _get_udev_configuration(self, device, dev_channel):
         return ''
