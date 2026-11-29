@@ -675,6 +675,11 @@ class LinuxNetworkManagerDist(LinuxDist):
             cfg_str += 'method=auto\n'
         if dns:
             cfg_str += 'dns=%s;\n' % ';'.join(dns)
+        if subchannels:
+            # IPv6 address autoconfiguration (SLAAC, DHCPv6 if the router
+            # asks for it), whatever the default of the distribution
+            cfg_str += '\n[ipv6]\n'
+            cfg_str += 'method=auto\n'
         return cfg_str
 
     def _get_network_file_path(self):

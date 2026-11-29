@@ -44,6 +44,9 @@ New features to be released with Feilong 1.6.7 (not yet released):
     images must provide (s390utils-core on RHEL, s390-tools on SLES). On
     RHEL 9, the ifcfg files written by former versions of Feilong are
     removed when the network is configured again or an interface is deleted.
+    IPv6 addresses are configured automatically (SLAAC, or DHCPv6 if the
+    router asks for it): with the former ifcfg files, RHEL guests had no
+    IPv6 configuration.
 
   * Ubuntu: the default route is set with ``routes:`` instead of the
     deprecated ``gateway4``, and only on the first interface, as with the

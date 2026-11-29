@@ -738,7 +738,10 @@ class NetworkManagerTestCase(base.SDKTestCase):
                          '[ipv4]\n'
                          'method=manual\n'
                          'address1=192.168.95.10/24,192.168.95.1\n'
-                         'dns=9.0.2.1;9.0.3.1;\n',
+                         'dns=9.0.2.1;9.0.3.1;\n'
+                         '\n'
+                         '[ipv6]\n'
+                         'method=auto\n',
                          net_conf_files[0][1])
         # the default gateway is only set on the first interface
         self.assertIn('address1=192.168.96.11/24\n', net_conf_files[1][1])
@@ -832,6 +835,8 @@ class NetworkManagerTestCase(base.SDKTestCase):
             filename)
         self.assertIn('interface-name=enc110\n', cfg_str)
         self.assertNotIn('s390', cfg_str)
+        # the NETH keyfile is unchanged since #989
+        self.assertNotIn('[ipv6]', cfg_str)
         self.assertIn('address1=10.0.0.5/24,10.0.0.1\n', cfg_str)
 
 
