@@ -92,9 +92,9 @@ Install Linux on z Systems(zLinux) in a Virtual Machine
 
 2. Install the mkisofs and openssl modules on it, as well as the s390 tools
    used by zvmguestconfigure and Feilong (``vmur``, ``chccwdev``, ``chzdev``):
-   the s390utils-base package on RHEL, the s390-tools package on SLES and
-   Ubuntu. Minimal installations of RHEL 10 and its rebuilds do not include
-   s390utils-base.
+   the s390utils-base and s390utils-core packages on RHEL, the s390-tools
+   package on SLES and Ubuntu. Minimal installations of RHEL 10 and its
+   rebuilds do not include s390utils-base.
 
 3. Make sure SELinux is disabled and the SSH connection (default port number is 22)
    can pass the firewall.
@@ -696,9 +696,16 @@ each deployed VM generates its own machine ID when it boots for the first time:
 
     truncate -s 0 /etc/machine-id
 
-Do not remove /etc/machine-id: if the file is missing, the deployed VM
-cannot boot, because systemd would have to create the file while the root
-file system is still mounted read-only.
+Do not remove /etc/machine-id: if the file is missing, the deployed VM may
+not boot. On AlmaLinux 9, for example, systemd stops with "System cannot
+boot: Missing /etc/machine-id and /etc is mounted read-only".
+
+On the distributions that use NetworkManager (RHEL 9 and later, SLES 16),
+also remove the connection profiles whose name is not
+``enc<vdev>.nmconnection``, for example ``Wired connection 1``, from
+/etc/NetworkManager/system-connections/: Feilong only replaces the
+profiles it names this way, and a remaining profile would compete with
+them for the same device.
 
 Capture the zLinux to Generate the Image
 ========================================
