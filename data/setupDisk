@@ -28,7 +28,7 @@ function getOsVersion {
   #   None
   # @Output:
   #   os - Variable set with OS and version information.  For example:
-  #        "rhel62" or "sles11sp2"
+  #        "rhel89" or "sles156"
   # @Code:
   if [[ -e "/etc/os-release" ]]; then
     os=`cat /etc/os-release | grep "^ID=" | sed \
@@ -38,34 +38,6 @@ function getOsVersion {
       -e 's/VERSION_ID=//' \
       -e 's/"//g' \
       -e 's/\.//'`
-    os=$os$version
-
-  #The /etc/SuSE-release file will be deprecated in sles11.4 and later release
-  elif [[ -e "/etc/SuSE-release" ]]; then
-    os='sles'
-    version=`cat /etc/SuSE-release | grep "VERSION =" | sed \
-      -e 's/^.*VERSION =//' \
-      -e 's/\s*$//' \
-      -e 's/.//' \
-      -e 's/[^0-9]*([0-9]+).*/$1/'`
-    os=$os$version
-
-    # Append service level
-    level=`echo "/etc/SuSE-release" | grep "LEVEL =" | sed \
-      -e 's/^.*LEVEL =//' \
-      -e 's/\s*$//' \
-      -e 's/.//' \
-      -e 's/[^0-9]*([0-9]+).*/$1/'`
-    os=$os'sp'$level
-
-  #The /etc/redhat-release file will be deprecated in rhel7 and later release
-  elif [[ -e "/etc/redhat-release" ]]; then
-    os='rhel'
-    version=`cat /etc/redhat-release | grep -i "Red Hat Enterprise Linux Server" | sed \
-      -e 's/[A-Za-z\/\.\(\)]//g' \
-      -e 's/^ *//g' \
-      -e 's/ *$//g' \
-      -e 's/\s.*$//'`
     os=$os$version
   fi
   return
@@ -319,9 +291,7 @@ function setupDisk {
         if [[ -z $out ]]; then
           /sbin/zfcp_host_configure 0.0.$fcp 1
         fi
-      elif [[ $os == sles11* ]]; then
-        /sbin/zfcp_host_configure 0.0.$fcp 1
-      elif [[ $os == ubuntu* ]]; then
+      elif [[ $os == ubuntu* || $os == sles16* ]]; then
         /sbin/chzdev zfcp-host $fcp -e
       fi
     done
@@ -334,13 +304,7 @@ function setupDisk {
 
     # Start multipathd service
     if [[ $multipath == 1 ]]; then
-        if [[ $os == sles* ]]; then
-            insserv multipathd
-        elif [[ $os == rhel6* ]]; then
-            chkconfig multipathd on
-        else
-            systemctl enable multipathd
-        fi
+        systemctl enable multipathd
         modprobe dm-multipath
     fi
 
@@ -489,7 +453,7 @@ function setupDisk {
         fi
 
         # Delete WWPN and LUN from configuration files
-        if [[ $os == sles11* || $os == sles12* ]]; then
+        if [[ $os == sles12* ]]; then
           #   SLES: /etc/udev/rules.d/51-zfcp*
           expression="/$xcat_lun/d"
           sed --in-place -e $expression /etc/udev/rules.d/51-zfcp-0.0.$fcp.rules
@@ -497,8 +461,8 @@ function setupDisk {
           #   RHEL: /etc/zfcp.conf
           expression="/$xcat_lun/d"
           sed --in-place -e $expression /etc/zfcp.conf
-        elif [[ $os == ubuntu* ]]; then
-          #   Ubuntu: chzdev zfcp-lun 0.0.$device:0x$wwpn:0x$lun -d
+        elif [[ $os == ubuntu* || $os == sles16* ]]; then
+          #   Ubuntu, SLES 16: chzdev zfcp-lun 0.0.$device:0x$wwpn:0x$lun -d
           /sbin/chzdev zfcp-lun 0.0.$fcp:0x$wwpn:0x$xcat_lun -d
         fi
       done
@@ -542,14 +506,10 @@ function setupDisk {
       if [[ ! $out ]]; then
         echo "0.0.$xcat_vaddr" >> /etc/dasd.conf
       fi
-    elif [[ $os == sles* ]]; then
+    elif [[ $os == sles12* || $os == sles15* ]]; then
       /sbin/dasd_configure 0.0.$xcat_vaddr 1
-    elif [[ $os == ubuntu22* ]]; then
+    elif [[ $os == ubuntu* || $os == sles16* ]]; then
       chzdev -e dasd 0.0.$xcat_vaddr
-    elif [[ $os == ubuntu20* ]]; then
-      chzdev -e dasd 0.0.$xcat_vaddr
-    elif [[ $os == ubuntu16* ]]; then
-      touch /etc/sysconfig/hardware/config-ccw-0.0.$xcat_vaddr
     else
       echo "$funcName (Error) failed to permanently online the disk:$xcat_vaddr on os: $os, please check if $os is in the supported distribution list"
       return
