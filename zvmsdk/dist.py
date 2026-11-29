@@ -1383,8 +1383,12 @@ class LinuxNetplanDist(LinuxDist):
             (network['mtu'] is not None)):
             mtu = str(network['mtu'])
 
-        cfg_str = {'addresses': [ip_v4 + '/' + cidr],
-                   'mtu': mtu}
+        if network.get('method') == 'dhcp':
+            cfg_str = {'dhcp4': True}
+        else:
+            cfg_str = {'addresses': [ip_v4 + '/' + cidr]}
+        if mtu:
+            cfg_str['mtu'] = mtu
         if gateway_v4:
             # 'gateway4' is deprecated in newer netplan releases
             cfg_str['routes'] = [{'to': '0.0.0.0/0', 'via': gateway_v4}]
