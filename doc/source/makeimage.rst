@@ -614,11 +614,21 @@ Enable the system repositories of RHEL 8 and later, SLES 15, and SLES 16 to ensu
 Installation and Configuration of cloud-init on Ubuntu
 ......................................................
 
-For Ubuntu, cloud-init is installed by default.
+For Ubuntu, cloud-init is installed by default. However, the Ubuntu server
+installer disables it for the installed system: it writes
+/etc/cloud/cloud.cfg.d/99-installer.cfg, which forces the ``None`` data
+source, and it creates /etc/cloud/cloud-init.disabled at first boot.
+Remove both, otherwise the configuration drive of Feilong is ignored:
+
+.. code-block:: text
+
+    rm -f /etc/cloud/cloud.cfg.d/99-installer.cfg /etc/cloud/cloud-init.disabled
 
 1. OpenStack on z/VM uses ConfigDrive as the data source during the
-   installation process. You must add the following lines to the
-   default configuration file, /etc/cloud/cloud.cfg:
+   installation process. You must add the following lines to a file of
+   /etc/cloud/cloud.cfg.d/ that is read after the others, for example
+   /etc/cloud/cloud.cfg.d/99-feilong.cfg (a ``datasource_list`` in
+   /etc/cloud/cloud.cfg would be overridden by the files of that directory):
 
    .. code-block:: text
 
