@@ -1269,7 +1269,7 @@ class LinuxNetplanDist(LinuxDist):
                'gateway_addr': '192.168.96.1',
                'cidr': "192.168.96.0/24",
                'nic_vdev': '1003'},
-               {'method': 'dhcp'
+               {'method': 'dhcp',
                'nic_vdev': '1004',
                'mac_addr': '02:00:00:ab:cd:ef'}
                ]
