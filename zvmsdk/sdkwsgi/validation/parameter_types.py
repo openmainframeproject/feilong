@@ -458,7 +458,7 @@ disk_conf = {
 # redhatX.Y, where X is 7, 8, 9 or 10 (only 7 for redhatX), Y is 0 to 99,
 # all case insensitive
 # For SUSE Linux Enterprise Server, it will match slesX, slesX.Y, slesXspY,
-# suseX, suseX.Y, suseXspY, where X is 12 or 15, Y is 0 to 9,
+# suseX, suseX.Y, suseXspY, where X is 12, 15 or 16, Y is 0 to 9,
 # all case insensitive
 # For Ubuntu, it will match ubuntuX, ubuntuX.Y, ubuntuX.Y.Z,
 # where X is 20, 22 or 24, Y is 01 to 12, Z is 0 to 9, such as ubuntu22.04.3,
@@ -476,10 +476,10 @@ os_version = {
  '^((r|R)(e|E)(d|D)(h|H)(a|A)(t|T))(7){1}([.][0-9]{1,2})?$'},
 {'type': 'string',
  'pattern':
- '^((s|S)(l|L)(e|E)(s|S))(12|15){1}(([.]|((s|S)(p|P)))[0-9])?$'},
+ '^((s|S)(l|L)(e|E)(s|S))(12|15|16){1}(([.]|((s|S)(p|P)))[0-9])?$'},
 {'type': 'string',
  'pattern':
- '^((s|S)(u|U)(s|S)(e|E))(12|15){1}(([.]|((s|S)(p|P)))[0-9])?$'},
+ '^((s|S)(u|U)(s|S)(e|E))(12|15|16){1}(([.]|((s|S)(p|P)))[0-9])?$'},
 {'type': 'string',
  'pattern':
  '^((u|U)(b|B)(u|U)(n|N)(t|T)(u|U))(20|22|24){1}([.][0-9]{2})?([.][0-9])?$'},

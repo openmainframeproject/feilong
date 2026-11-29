@@ -666,3 +666,145 @@ class UBUNTU20TestCase(base.SDKTestCase):
                                                 lun_id='0x0100000000000000',
                                                 target_filename='sdz',
                                                 is_last_volume=1)
+
+
+class NetworkManagerTestCase(base.SDKTestCase):
+    """RHEL 9, RHEL 10 and SLES 16: NetworkManager keyfiles"""
+
+    @classmethod
+    def setUpClass(cls):
+        super(NetworkManagerTestCase, cls).setUpClass()
+
+    def setUp(self):
+        super(NetworkManagerTestCase, self).setUp()
+        self.dist_manager = dist.LinuxDistManager()
+        self.sles16_dist = self.dist_manager.get_linux_dist('sles16.0')()
+
+    def test_get_linux_dist(self):
+        for os_version, cls in (('rhel9.7', dist.rhel9),
+                                ('rhel10.1', dist.rhel10),
+                                ('sles16', dist.sles16),
+                                ('sles16.1', dist.sles16)):
+            linux_dist = self.dist_manager.get_linux_dist(os_version)
+            self.assertIs(linux_dist, cls)
+            self.assertTrue(issubclass(linux_dist,
+                                       dist.LinuxNetworkManagerDist))
+
+    def test_create_network_configuration_files_static(self):
+        guest_networks = [{'ip_addr': '192.168.95.10',
+                           'dns_addr': ['9.0.2.1', '9.0.3.1'],
+                           'gateway_addr': '192.168.95.1',
+                           'cidr': "192.168.95.0/24",
+                           'nic_vdev': '1000',
+                           'mtu': 8000},
+                          {'ip_addr': '192.168.96.11',
+                           'gateway_addr': '192.168.96.1',
+                           'cidr': "192.168.96.0/24",
+                           'nic_vdev': '1003'}]
+        (net_conf_files, net_conf_cmds,
+         clean_cmd, net_enable_cmd) = \
+            self.sles16_dist.create_network_configuration_files(
+                '/tmp/x', guest_networks, True, active=False)
+
+        keyfile = '/etc/NetworkManager/system-connections/enc1000.nmconnection'
+        self.assertEqual(keyfile, net_conf_files[0][0])
+        self.assertEqual('[connection]\n'
+                         'id=enc1000\n'
+                         'type=ethernet\n'
+                         'autoconnect=true\n'
+                         '\n'
+                         '[ethernet]\n'
+                         'mtu=8000\n'
+                         's390-nettype=qeth\n'
+                         's390-subchannels=0.0.1000;0.0.1001;0.0.1002;\n'
+                         '\n'
+                         '[ethernet-s390-options]\n'
+                         'layer2=1\n'
+                         '\n'
+                         '[ipv4]\n'
+                         'method=manual\n'
+                         'address1=192.168.95.10/24,192.168.95.1\n'
+                         'dns=9.0.2.1;9.0.3.1;\n',
+                         net_conf_files[0][1])
+        # the default gateway is only set on the first interface
+        self.assertIn('address1=192.168.96.11/24\n', net_conf_files[1][1])
+        self.assertNotIn('mtu=', net_conf_files[1][1])
+        # qeth devices are configured persistently
+        self.assertEqual(
+            'chzdev -e qeth 0.0.1000:0.0.1001:0.0.1002 layer2=1\n'
+            'chzdev -e qeth 0.0.1003:0.0.1004:0.0.1005 layer2=1\n',
+            net_conf_cmds)
+        # old keyfiles are removed, new ones are created with mode 0600
+        self.assertEqual(
+            '\nrm -f /etc/NetworkManager/system-connections/enc*.nmconnection\n'
+            'install -m 600 /dev/null ' + keyfile + '\n'
+            'install -m 600 /dev/null '
+            '/etc/NetworkManager/system-connections/enc1003.nmconnection\n',
+            clean_cmd)
+        self.assertEqual('', net_enable_cmd)
+
+    def test_create_network_configuration_files_dhcp_active(self):
+        guest_networks = [{'method': 'dhcp', 'nic_vdev': '1004'}]
+        (net_conf_files, net_conf_cmds,
+         clean_cmd, net_enable_cmd) = \
+            self.sles16_dist.create_network_configuration_files(
+                '/tmp/x', guest_networks, False, active=True)
+        self.assertIn('[ipv4]\nmethod=auto\n', net_conf_files[0][1])
+        self.assertNotIn('address1', net_conf_files[0][1])
+        # not the first configuration: no removal of the old keyfiles
+        self.assertEqual(
+            'install -m 600 /dev/null '
+            '/etc/NetworkManager/system-connections/enc1004.nmconnection\n',
+            clean_cmd)
+
+    def test_create_network_configuration_files_static_active(self):
+        guest_networks = [{'ip_addr': '192.168.95.10',
+                           'cidr': "192.168.95.0/24",
+                           'nic_vdev': '1000'}]
+        (net_conf_files, net_conf_cmds,
+         clean_cmd, net_enable_cmd) = \
+            self.sles16_dist.create_network_configuration_files(
+                '/tmp/x', guest_networks, False, active=True)
+        self.assertEqual('nmcli connection reload\n'
+                         'nmcli connection up enc1000\n',
+                         net_enable_cmd)
+
+    def test_get_znetconfig_contents(self):
+        contents = self.sles16_dist.get_znetconfig_contents()
+        self.assertIn('znetconf -A', contents)
+        self.assertIn('nmcli connection reload', contents)
+        self.assertNotIn('wicked', contents)
+
+    def test_delete_vdev_info(self):
+        self.assertEqual('chzdev -d qeth 0.0.0a00:0.0.0a01:0.0.0a02\n'
+                         'if systemctl -q is-active NetworkManager; then\n'
+                         '  nmcli connection reload\n'
+                         'fi\n',
+                         self.sles16_dist.delete_vdev_info('A00'))
+
+    def test_get_network_configuration_files(self):
+        self.assertEqual(
+            '/etc/NetworkManager/system-connections/enc1000.nmconnection',
+            self.sles16_dist.get_network_configuration_files('1000'))
+
+    def test_vendor_specific(self):
+        rhel10_dist = self.dist_manager.get_linux_dist('rhel10')()
+        self.assertIn('rd.zfcp=0.0.1a00',
+                      rhel10_dist.get_scp_string('/dev/sda2', '1a00',
+                                                 '5005', '0000'))
+        self.assertIn('zfcp.device=0.0.1a00',
+                      self.sles16_dist.get_scp_string('/dev/sda2', '1a00',
+                                                      '5005', '0000'))
+        self.assertEqual('rhel8', rhel10_dist._volume_template)
+        self.assertEqual('sles', self.sles16_dist._volume_template)
+
+    def test_get_neth_cfg(self):
+        network = {'ip_addr': '10.0.0.5', 'gateway_addr': '10.0.0.1',
+                   'cidr': '10.0.0.0/24'}
+        filename, cfg_str = self.sles16_dist.get_neth_cfg(network, 'enc110')
+        self.assertEqual(
+            '/etc/NetworkManager/system-connections/enc110.nmconnection',
+            filename)
+        self.assertIn('interface-name=enc110\n', cfg_str)
+        self.assertNotIn('s390', cfg_str)
+        self.assertIn('address1=10.0.0.5/24,10.0.0.1\n', cfg_str)

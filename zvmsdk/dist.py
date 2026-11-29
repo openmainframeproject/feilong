@@ -617,46 +617,182 @@ class rhel8(LinuxIfcfgDist):
     _volume_template = 'rhel8'
 
 
-class rhel9(LinuxIfcfgDist):
-    """RHEL 9 and later: NETH is configured with a NetworkManager keyfile.
+class LinuxNetworkManagerDist(LinuxDist):
+    """Network configured with NetworkManager keyfiles in
+    /etc/NetworkManager/system-connections/ (RHEL 9 and later, SLES 16)
 
     ifcfg files are deprecated on RHEL 9 (the network-scripts directory is
-    not even present by default) and are no longer read on RHEL 10.
-    """
+    not even present by default) and are no longer read on RHEL 10; SLES 16
+    has neither wicked nor ifcfg files.
 
-    _device_prefix = 'enc'
-    _volume_template = 'rhel8'
+    The connections of the OSA interfaces are bound to the qeth subchannels
+    rather than to the interface names. The qeth devices are configured
+    persistently with chzdev, which is part of s390-tools.
+
+    Subclasses set:
+    - _device_prefix: prefix of the network interface names
+    - _volume_template: prefix of the volume (de)configuration templates
+    - _zfcp_boot: 'rhel' or 'sles', syntax of the zfcp boot parameters
+    """
     _NM_KEYFILE_DIR = '/etc/NetworkManager/system-connections/'
+    _device_prefix = None
+    _zfcp_boot = None
+
+    def _keyfile(self, conn_id, method, ip, prefixlen, gateway, dns, mtu,
+                 intf_name=None, subchannels=None):
+        """Return the contents of a NetworkManager keyfile."""
+        cfg_str = '[connection]\n'
+        cfg_str += 'id=%s\n' % conn_id
+        cfg_str += 'type=ethernet\n'
+        if intf_name:
+            cfg_str += 'interface-name=%s\n' % intf_name
+        cfg_str += 'autoconnect=true\n'
+
+        if mtu or subchannels:
+            cfg_str += '\n[ethernet]\n'
+            if mtu:
+                cfg_str += 'mtu=%s\n' % mtu
+            if subchannels:
+                cfg_str += 's390-nettype=qeth\n'
+                cfg_str += 's390-subchannels=%s;\n' % ';'.join(subchannels)
+                cfg_str += '\n[ethernet-s390-options]\n'
+                cfg_str += 'layer2=1\n'
+
+        cfg_str += '\n[ipv4]\n'
+        if method == 'static':
+            cfg_str += 'method=manual\n'
+            if ip:
+                addr = ip
+                if prefixlen:
+                    addr += '/' + prefixlen
+                if gateway:
+                    addr += ',' + gateway
+                cfg_str += 'address1=%s\n' % addr
+        else:
+            cfg_str += 'method=auto\n'
+        if dns:
+            cfg_str += 'dns=%s;\n' % ';'.join(dns)
+        return cfg_str
+
+    def _get_network_file_path(self):
+        return self._NM_KEYFILE_DIR
+
+    def _get_device_name(self, vdev):
+        return self._device_prefix + str(vdev).zfill(4)
+
+    def _get_device_filename(self, vdev):
+        return self._get_device_name(vdev) + '.nmconnection'
+
+    def _get_all_device_filename(self):
+        return self._device_prefix + '*.nmconnection'
+
+    def create_network_configuration_files(self, file_path, guest_networks,
+                                           first, active=False):
+        (cfg_files, cmd_strings,
+         clean_cmd, net_enable_cmd) = super(
+            LinuxNetworkManagerDist, self).create_network_configuration_files(
+                file_path, guest_networks, first, active=active)
+        # NetworkManager ignores keyfiles that are accessible by group or
+        # others. invokeScript.sh writes the files with 'cat >' after
+        # clean_cmd, and 'cat >' keeps the mode of an existing file,
+        # so create them as 0600 first.
+        for (target, contents) in cfg_files:
+            if target.endswith('.nmconnection'):
+                clean_cmd += ('install -m 600 /dev/null %s\n' %
+                              shlex.quote(target))
+        return cfg_files, cmd_strings, clean_cmd, net_enable_cmd
+
+    def _get_cfg_str(self, device, method, broadcast_v4, gateway_v4, ip_v4,
+                     netmask_v4, address_read, subchannels, dns_v4, mtu):
+        prefixlen = ''
+        if netmask_v4:
+            prefixlen = str(netaddr.IPAddress(netmask_v4).netmask_bits())
+        return self._keyfile(device, method, ip_v4, prefixlen, gateway_v4,
+                             dns_v4, mtu, subchannels=subchannels.split(','))
+
+    def _get_route_str(self, method, gateway_v4):
+        # the default gateway is in the keyfile
+        return ''
+
+    def _get_cmd_str(self, address_read, address_write, address_data):
+        # configure the qeth device persistently
+        return ('chzdev -e qeth 0.0.%s:0.0.%s:0.0.%s layer2=1\n' %
+                (address_read.lower(), address_write.lower(),
+                 address_data.lower()))
+
+    def _get_dns_filename(self):
+        return '/etc/resolv.conf'
+
+    def _get_udev_configuration(self, device, dev_channel):
+        return ''
+
+    def _append_udev_info(self, cmd_str, cfg_files, file_name_route,
+                          route_cfg_str, udev_cfg_str, first=False):
+        return cmd_str
+
+    def _get_udev_rules(self, channel_read, channel_write, channel_data):
+        return ''
+
+    def _append_udev_rules_file(self, cfg_files, base_vdev):
+        pass
+
+    def _enable_network_interface(self, device, ip, broadcast):
+        return ('nmcli connection reload\n'
+                'nmcli connection up %s\n' % device)
+
+    def _delete_vdev_info(self, vdev):
+        vdev = str(vdev).lower()
+        address_read = vdev.zfill(4)
+        address_write = str(hex(int(vdev, 16) + 1))[2:].zfill(4)
+        address_data = str(hex(int(vdev, 16) + 2))[2:].zfill(4)
+        # the keyfile is removed by the caller: make NetworkManager forget
+        # the connection
+        return ('chzdev -d qeth 0.0.%s:0.0.%s:0.0.%s\n'
+                'if systemctl -q is-active NetworkManager; then\n'
+                '  nmcli connection reload\n'
+                'fi\n' %
+                (address_read, address_write, address_data))
+
+    def _get_clean_command(self):
+        files = os.path.join(self._get_network_file_path(),
+                             self._get_all_device_filename())
+        return '\nrm -f %s\n' % files
+
+    def get_znetconfig_contents(self):
+        return '\n'.join(('cio_ignore -R',
+                          'znetconf -R -n',
+                          'udevadm trigger',
+                          'udevadm settle',
+                          'sleep 2',
+                          'znetconf -A',
+                          'cio_ignore -u',
+                          # at first boot, NetworkManager is not started yet
+                          'if systemctl -q is-active NetworkManager; then',
+                          '  nmcli connection reload',
+                          'fi'))
+
+    def create_active_net_interf_cmd(self):
+        return 'systemctl start zvmguestconfigure.service'
+
+    def get_scp_string(self, root, fcp, wwpn, lun):
+        if self._zfcp_boot == 'sles':
+            return _sles_scp_string(root, fcp, wwpn, lun)
+        return _rhel_scp_string(root, fcp, wwpn, lun)
+
+    def get_zipl_script_lines(self, image, ramdisk, root, fcp, wwpn, lun):
+        if self._zfcp_boot == 'sles':
+            return _sles_zipl_script_lines(image, ramdisk, root, fcp, wwpn,
+                                           lun)
+        return _rhel_zipl_script_lines(image, ramdisk, root, fcp, wwpn, lun)
 
     def get_neth_cfg(self, network, intf_name):
         """Return (filename, cfg_str) for a NETH NetworkManager keyfile."""
         filename = '%s%s.nmconnection' % (self._NM_KEYFILE_DIR, intf_name)
         params = self._parse_neth_params(network)
-
-        cfg_str = '[connection]\n'
-        cfg_str += 'id=%s\n' % intf_name
-        cfg_str += 'type=ethernet\n'
-        cfg_str += 'interface-name=%s\n' % intf_name
-        cfg_str += 'autoconnect=true\n'
-
-        if params['mtu']:
-            cfg_str += '\n[ethernet]\n'
-            cfg_str += 'mtu=%s\n' % params['mtu']
-
-        cfg_str += '\n[ipv4]\n'
-        if params['method'] == 'static':
-            cfg_str += 'method=manual\n'
-            if params['ip']:
-                addr = params['ip']
-                if params['prefixlen']:
-                    addr += '/' + params['prefixlen']
-                if params['gateway']:
-                    addr += ',' + params['gateway']
-                cfg_str += 'address1=%s\n' % addr
-        else:
-            cfg_str += 'method=auto\n'
-        if params['dns']:
-            cfg_str += 'dns=%s;\n' % ';'.join(params['dns'])
+        cfg_str = self._keyfile(intf_name, params['method'], params['ip'],
+                                params['prefixlen'], params['gateway'],
+                                params['dns'], params['mtu'],
+                                intf_name=intf_name)
         return filename, cfg_str
 
     def get_neth_file_cmd(self, filename):
@@ -666,8 +802,22 @@ class rhel9(LinuxIfcfgDist):
         return 'install -m 600 /dev/null %s\n' % shlex.quote(filename)
 
 
-class rhel10(rhel9):
-    pass
+class rhel9(LinuxNetworkManagerDist):
+    _device_prefix = 'enc'
+    _volume_template = 'rhel8'
+    _zfcp_boot = 'rhel'
+
+
+class rhel10(LinuxNetworkManagerDist):
+    _device_prefix = 'enc'
+    _volume_template = 'rhel8'
+    _zfcp_boot = 'rhel'
+
+
+class sles16(LinuxNetworkManagerDist):
+    _device_prefix = 'enc'
+    _volume_template = 'sles'
+    _zfcp_boot = 'sles'
 
 
 class LinuxCoreOSDist(LinuxDist):
@@ -1444,7 +1594,7 @@ class LinuxDistManager(object):
 
     def _parse_release(self, os_version, distro, remain):
         supported = {'rhel': ['7', '8', '9', '10'],
-                     'sles': ['12', '15'],
+                     'sles': ['12', '15', '16'],
                      'ubuntu': ['20', '22', '24'],
                      'rhcos': ['4']}
         releases = supported[distro]
