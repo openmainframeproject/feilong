@@ -916,3 +916,29 @@ class SLES15ZnetconfigTestCase(base.SDKTestCase):
         self.assertIn("sed -i '/^\\s*NETCONFIG_DNS_STATIC_SERVERS=\"/d'",
                       contents)
         self.assertNotIn('echo', contents)
+
+
+class ResolvConfTestCase(base.SDKTestCase):
+    """/etc/resolv.conf written by the per-interface mechanisms"""
+
+    guest_networks = [{'ip_addr': '192.168.95.10', 'cidr': '192.168.95.0/24',
+                       'dns_addr': ['9.0.2.1', '9.0.3.1'], 'nic_vdev': '1000'},
+                      {'ip_addr': '192.168.96.11', 'cidr': '192.168.96.0/24',
+                       'dns_addr': ['9.0.2.1', '9.0.4.1'], 'nic_vdev': '1003'}]
+
+    def _files(self, os_version):
+        linux_dist = dist.LinuxDistManager().get_linux_dist(os_version)()
+        net_conf_files = linux_dist.create_network_configuration_files(
+            '/tmp/x', self.guest_networks, True, active=False)[0]
+        return dict(net_conf_files)
+
+    def test_each_server_once(self):
+        for os_version in ('rhel8', 'sles15'):
+            self.assertEqual('nameserver 9.0.2.1\n'
+                             'nameserver 9.0.3.1\n'
+                             'nameserver 9.0.4.1\n',
+                             self._files(os_version)['/etc/resolv.conf'])
+
+    def test_not_written_with_networkmanager(self):
+        for os_version in ('rhel9', 'rhel10', 'sles16'):
+            self.assertNotIn('/etc/resolv.conf', self._files(os_version))
