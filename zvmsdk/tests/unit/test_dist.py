@@ -865,3 +865,26 @@ class OSVersionSchemaTestCase(base.SDKTestCase):
                            'ubuntu16.04', 'ubuntu25.04', 'ubuntu25.10',
                            'debian12'):
             self.assertFalse(self._valid(os_version), os_version)
+
+
+class SLES15ZnetconfigTestCase(base.SDKTestCase):
+    """get_znetconfig_contents() without a previous configuration"""
+
+    def test_get_znetconfig_contents_on_deletion(self):
+        # delete_network_configuration() calls it on a fresh instance
+        sles15_dist = dist.LinuxDistManager().get_linux_dist('sles15')()
+        contents = sles15_dist.get_znetconfig_contents()
+        self.assertIn('wicked ifreload all', contents)
+        # the DNS configuration of the guest is not touched
+        self.assertNotIn('NETCONFIG_DNS_STATIC_SERVERS', contents)
+
+    def test_get_znetconfig_contents_without_dns(self):
+        sles15_dist = dist.LinuxDistManager().get_linux_dist('sles15')()
+        sles15_dist.create_network_configuration_files(
+            '/tmp/x', [{'ip_addr': '192.168.95.10',
+                        'cidr': '192.168.95.0/24',
+                        'nic_vdev': '1000'}], True)
+        contents = sles15_dist.get_znetconfig_contents()
+        self.assertIn("sed -i '/^\\s*NETCONFIG_DNS_STATIC_SERVERS=\"/d'",
+                      contents)
+        self.assertNotIn('echo', contents)
