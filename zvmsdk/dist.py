@@ -1294,7 +1294,7 @@ class LinuxNetplanDist(LinuxDist):
             device_cfg_str = self._generate_network_configuration(network,
                                     base_vdev)
             device_cfg[device] = device_cfg_str
-        # For Ubuntu20 and Ubuntu 22, when there are multi NICs,
+        # For Ubuntu 20.04 and later, when there are multi NICs,
         # there is still 1 network config yml file, all NICs are
         # written in this file, example is:
         #  network:
@@ -1302,12 +1302,13 @@ class LinuxNetplanDist(LinuxDist):
         #    enc1000:
         #     addresses:
         #     - 172.26.54.179/17
-        #     gateway4: 172.26.0.1
         #     mtu: '1500'
+        #     routes:
+        #     - to: 0.0.0.0/0
+        #       via: 172.26.0.1
         #    enc1003:
         #     addresses:
         #     - 192.168.6.5/24
-        #     gateway4: '192.168.6.1'
         #     mtu: '1500'
         #  version: 2
         cfg_str = {'network':
@@ -1334,8 +1335,10 @@ class LinuxNetplanDist(LinuxDist):
             (network['ip_addr'] is not None)):
             ip_v4 = network['ip_addr']
 
+        # only the first interface gets the default route, as with the
+        # other network mechanisms
         if (('gateway_addr' in network.keys()) and
-            (network['gateway_addr'] is not None)):
+            (network['gateway_addr'] is not None) and network['primary']):
             gateway_v4 = network['gateway_addr']
 
         if (('dns_addr' in network.keys()) and
@@ -1353,18 +1356,13 @@ class LinuxNetplanDist(LinuxDist):
             (network['mtu'] is not None)):
             mtu = str(network['mtu'])
 
+        cfg_str = {'addresses': [ip_v4 + '/' + cidr],
+                   'mtu': mtu}
+        if gateway_v4:
+            # 'gateway4' is deprecated in newer netplan releases
+            cfg_str['routes'] = [{'to': '0.0.0.0/0', 'via': gateway_v4}]
         if dns_v4:
-            cfg_str = {'addresses': [ip_v4 + '/' + cidr],
-                       'gateway4': gateway_v4,
-                       'mtu': mtu,
-                       'nameservers':
-                           {'addresses': dns_v4}
-                       }
-        else:
-            cfg_str = {'addresses': [ip_v4 + '/' + cidr],
-                        'gateway4': gateway_v4,
-                        'mtu': mtu
-                       }
+            cfg_str['nameservers'] = {'addresses': dns_v4}
         return cfg_str
 
     def get_network_configuration_files(self, vdev):
