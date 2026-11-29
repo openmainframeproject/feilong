@@ -736,7 +736,8 @@ class SDKNetworkOpsTestCase(base.SDKTestCase):
 
     def test_create_neth_configuration_files_ubuntu20_file_mode(self):
         """Ubuntu20+: the netplan file is pre-created as 0600."""
-        for os_version in ('ubuntu20.04', 'ubuntu22.04', 'ubuntu24.04'):
+        for os_version in ('ubuntu20.04', 'ubuntu22.04', 'ubuntu24.04',
+                           'ubuntu26.04'):
             files, dns_cmd = self.networkops._create_neth_configuration_files(
                 {'method': 'dhcp'}, self._dist(os_version),
                 intf_name='enc110')

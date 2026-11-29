@@ -461,7 +461,7 @@ disk_conf = {
 # suseX, suseX.Y, suseXspY, where X is 12, 15 or 16, Y is 0 to 9,
 # all case insensitive
 # For Ubuntu, it will match ubuntuX, ubuntuX.Y, ubuntuX.Y.Z,
-# where X is 20, 22 or 24, Y is 01 to 12, Z is 0 to 9, such as ubuntu22.04.3,
+# where X is 20, 22, 24 or 26, Y is 01 to 12, Z is 0 to 9, such as ubuntu22.04.3,
 # all case insensitive
 # For Red Hat CoreOS, it will match rhcosX, rhcosX.Y and rhcosX.Y.Z,
 # where X is 4, such as rhcos4, rhcos4.6, rhcos4.6.8,
@@ -482,7 +482,7 @@ os_version = {
  '^((s|S)(u|U)(s|S)(e|E))(12|15|16){1}(([.]|((s|S)(p|P)))[0-9])?$'},
 {'type': 'string',
  'pattern':
- '^((u|U)(b|B)(u|U)(n|N)(t|T)(u|U))(20|22|24){1}([.][0-9]{2})?([.][0-9])?$'},
+ '^((u|U)(b|B)(u|U)(n|N)(t|T)(u|U))(20|22|24|26){1}([.][0-9]{2})?([.][0-9])?$'},
  {'type': 'string',
  'pattern':
  '^((r|R)(h|H)(c|C)(o|O)(s|S))(4){1}([.][0-9]{1,2})?([.][0-9]{1,2})?$'}

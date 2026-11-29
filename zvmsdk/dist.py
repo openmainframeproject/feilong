@@ -1585,6 +1585,10 @@ class ubuntu24(LinuxNetplanDist):
     pass
 
 
+class ubuntu26(LinuxNetplanDist):
+    pass
+
+
 class LinuxDistManager(object):
     def get_linux_dist(self, os_version):
         distro, release = self.parse_dist(os_version)
@@ -1593,7 +1597,7 @@ class LinuxDistManager(object):
     def _parse_release(self, os_version, distro, remain):
         supported = {'rhel': ['7', '8', '9', '10'],
                      'sles': ['12', '15', '16'],
-                     'ubuntu': ['20', '22', '24'],
+                     'ubuntu': ['20', '22', '24', '26'],
                      'rhcos': ['4']}
         releases = supported[distro]
 

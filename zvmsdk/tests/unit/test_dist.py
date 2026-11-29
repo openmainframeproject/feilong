@@ -508,6 +508,19 @@ class SLESTestCase(base.SDKTestCase):
                                                 is_last_volume=1)
 
 
+class UbuntuVersionsTestCase(base.SDKTestCase):
+
+    def test_get_linux_dist(self):
+        dist_manager = dist.LinuxDistManager()
+        for os_version, cls in (('ubuntu20.04', dist.ubuntu20),
+                                ('ubuntu22.04.3', dist.ubuntu22),
+                                ('ubuntu24.04', dist.ubuntu24),
+                                ('ubuntu26.04', dist.ubuntu26)):
+            linux_dist = dist_manager.get_linux_dist(os_version)
+            self.assertIs(linux_dist, cls)
+            self.assertTrue(issubclass(linux_dist, dist.LinuxNetplanDist))
+
+
 class UBUNTU20TestCase(base.SDKTestCase):
 
     @classmethod
@@ -809,3 +822,30 @@ class NetworkManagerTestCase(base.SDKTestCase):
         self.assertIn('interface-name=enc110\n', cfg_str)
         self.assertNotIn('s390', cfg_str)
         self.assertIn('address1=10.0.0.5/24,10.0.0.1\n', cfg_str)
+
+
+class OSVersionSchemaTestCase(base.SDKTestCase):
+    """The os_version schema accepts the supported versions only"""
+
+    def _valid(self, os_version):
+        import jsonschema
+        from zvmsdk.sdkwsgi.validation import parameter_types
+        try:
+            jsonschema.validate(os_version, parameter_types.os_version)
+            return True
+        except jsonschema.ValidationError:
+            return False
+
+    def test_supported(self):
+        for os_version in ('rhel7.9', 'RHEL8', 'rhel9.7', 'rhel10.1',
+                           'redhat7', 'sles12sp5', 'sles15.6', 'SLES16',
+                           'sles16.1', 'suse15sp7', 'ubuntu20.04',
+                           'ubuntu22.04.5', 'ubuntu24.04', 'ubuntu26.04',
+                           'rhcos4.12'):
+            self.assertTrue(self._valid(os_version), os_version)
+
+    def test_unsupported(self):
+        for os_version in ('rhel6.7', 'redhat6', 'sles11sp4', 'suse11',
+                           'ubuntu16.04', 'ubuntu25.04', 'ubuntu25.10',
+                           'debian12'):
+            self.assertFalse(self._valid(os_version), os_version)
