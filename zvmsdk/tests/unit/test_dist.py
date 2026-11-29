@@ -750,7 +750,8 @@ class NetworkManagerTestCase(base.SDKTestCase):
             net_conf_cmds)
         # old keyfiles are removed, new ones are created with mode 0600
         self.assertEqual(
-            '\nrm -f /etc/NetworkManager/system-connections/enc*.nmconnection\n'
+            '\nrm -f /etc/NetworkManager/system-connections/enc*.nmconnection'
+            ' /etc/sysconfig/network-scripts/ifcfg-enc*\n'
             'install -m 600 /dev/null ' + keyfile + '\n'
             'install -m 600 /dev/null '
             '/etc/NetworkManager/system-connections/enc1003.nmconnection\n',
@@ -770,17 +771,26 @@ class NetworkManagerTestCase(base.SDKTestCase):
             'install -m 600 /dev/null '
             '/etc/NetworkManager/system-connections/enc1004.nmconnection\n',
             clean_cmd)
+        # a DHCP connection is loaded and brought up too
+        self.assertEqual('nmcli connection reload\n'
+                         'nmcli connection up enc1004\n',
+                         net_enable_cmd)
 
     def test_create_network_configuration_files_static_active(self):
         guest_networks = [{'ip_addr': '192.168.95.10',
                            'cidr': "192.168.95.0/24",
-                           'nic_vdev': '1000'}]
+                           'nic_vdev': '1000'},
+                          {'ip_addr': '192.168.96.11',
+                           'cidr': "192.168.96.0/24",
+                           'nic_vdev': '1003'}]
         (net_conf_files, net_conf_cmds,
          clean_cmd, net_enable_cmd) = \
             self.sles16_dist.create_network_configuration_files(
                 '/tmp/x', guest_networks, False, active=True)
+        # a single reload for all the interfaces
         self.assertEqual('nmcli connection reload\n'
-                         'nmcli connection up enc1000\n',
+                         'nmcli connection up enc1000\n'
+                         'nmcli connection up enc1003\n',
                          net_enable_cmd)
 
     def test_get_znetconfig_contents(self):
@@ -790,7 +800,8 @@ class NetworkManagerTestCase(base.SDKTestCase):
         self.assertNotIn('wicked', contents)
 
     def test_delete_vdev_info(self):
-        self.assertEqual('chzdev -d qeth 0.0.0a00:0.0.0a01:0.0.0a02\n'
+        self.assertEqual('rm -f /etc/sysconfig/network-scripts/ifcfg-enc0a00\n'
+                         'chzdev -d qeth 0.0.0a00:0.0.0a01:0.0.0a02\n'
                          'if systemctl -q is-active NetworkManager; then\n'
                          '  nmcli connection reload\n'
                          'fi\n',

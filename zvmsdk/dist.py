@@ -635,6 +635,9 @@ class LinuxNetworkManagerDist(LinuxDist):
     - _zfcp_boot: 'rhel' or 'sles', syntax of the zfcp boot parameters
     """
     _NM_KEYFILE_DIR = '/etc/NetworkManager/system-connections/'
+    # RHEL 9 still reads ifcfg files: remove those written by former
+    # versions of Feilong, so that a device does not get two profiles
+    _LEGACY_IFCFG_DIR = '/etc/sysconfig/network-scripts/'
     _device_prefix = None
     _zfcp_boot = None
 
@@ -700,6 +703,13 @@ class LinuxNetworkManagerDist(LinuxDist):
             if target.endswith('.nmconnection'):
                 clean_cmd += ('install -m 600 /dev/null %s\n' %
                               shlex.quote(target))
+        # In active mode, load the new keyfiles and bring the connections
+        # up, whatever their method (static or DHCP)
+        if active:
+            net_enable_cmd = 'nmcli connection reload\n'
+            for network in guest_networks:
+                device = self._get_device_name(network['nic_vdev'].lower())
+                net_enable_cmd += 'nmcli connection up %s\n' % device
         return cfg_files, cmd_strings, clean_cmd, net_enable_cmd
 
     def _get_cfg_str(self, device, method, broadcast_v4, gateway_v4, ip_v4,
@@ -737,26 +747,31 @@ class LinuxNetworkManagerDist(LinuxDist):
         pass
 
     def _enable_network_interface(self, device, ip, broadcast):
-        return ('nmcli connection reload\n'
-                'nmcli connection up %s\n' % device)
+        # see create_network_configuration_files()
+        return ''
 
     def _delete_vdev_info(self, vdev):
         vdev = str(vdev).lower()
         address_read = vdev.zfill(4)
         address_write = str(hex(int(vdev, 16) + 1))[2:].zfill(4)
         address_data = str(hex(int(vdev, 16) + 2))[2:].zfill(4)
+        legacy_ifcfg = os.path.join(self._LEGACY_IFCFG_DIR,
+                                    'ifcfg-' + self._get_device_name(vdev))
         # the keyfile is removed by the caller: make NetworkManager forget
         # the connection
-        return ('chzdev -d qeth 0.0.%s:0.0.%s:0.0.%s\n'
+        return ('rm -f %s\n'
+                'chzdev -d qeth 0.0.%s:0.0.%s:0.0.%s\n'
                 'if systemctl -q is-active NetworkManager; then\n'
                 '  nmcli connection reload\n'
                 'fi\n' %
-                (address_read, address_write, address_data))
+                (legacy_ifcfg, address_read, address_write, address_data))
 
     def _get_clean_command(self):
         files = os.path.join(self._get_network_file_path(),
                              self._get_all_device_filename())
-        return '\nrm -f %s\n' % files
+        legacy_files = os.path.join(self._LEGACY_IFCFG_DIR,
+                                    'ifcfg-' + self._device_prefix + '*')
+        return '\nrm -f %s %s\n' % (files, legacy_files)
 
     def get_znetconfig_contents(self):
         return '\n'.join(('cio_ignore -R',
