@@ -879,6 +879,8 @@ function refreshZIPL {
     os=`cat $osRelease | grep "^ID=" | sed \
       -e 's/ID=//' \
       -e 's/"//g'`
+    # RHEL rebuilds are handled like RHEL
+    case $os in almalinux|rocky) os='rhel' ;; esac
     version=`cat $osRelease | grep "^VERSION_ID=" | sed \
       -e 's/VERSION_ID=//' \
       -e 's/"//g' \
