@@ -18,10 +18,15 @@
 #
 
 # Get linux version
-name=`cat /etc/*release|egrep -i 'Red Hat|Suse|Ubuntu'`
-lnx_name=`echo ${name#*\"}|awk '{print $1}'`
-version=`cat /etc/*release|egrep '^VERSION=|^VERSION =|Red Hat'`
-lnx_version=`echo $version|grep -o '[0-9]\+'|head -1`
+# RHEL rebuilds such as AlmaLinux or Rocky Linux have "rhel" in ID_LIKE
+. /etc/os-release
+case " $ID $ID_LIKE " in
+    *" rhel "*) lnx_name="Red" ;;
+    *" ubuntu "*) lnx_name="Ubuntu" ;;
+    *" sles "*|*" suse "*) lnx_name="SUSE" ;;
+    *) lnx_name="$ID" ;;
+esac
+lnx_version=${VERSION_ID%%.*}
 
 echo $lnx_name $lnx_version >>/var/log/messages
 
