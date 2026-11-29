@@ -90,7 +90,11 @@ Install Linux on z Systems(zLinux) in a Virtual Machine
 - For SLES 12 installation, see http://www.redbooks.ibm.com/abstracts/sg248890.html
 - For Ubuntu installation, see http://www.redbooks.ibm.com/abstracts/sg248354.html
 
-2. Install the mkisofs and openssl modules on it.
+2. Install the mkisofs and openssl modules on it, as well as the s390 tools
+   used by zvmguestconfigure and Feilong (``vmur``, ``chccwdev``, ``chzdev``):
+   the s390utils-base package on RHEL, the s390-tools package on SLES and
+   Ubuntu. Minimal installations of RHEL 10 and its rebuilds do not include
+   s390utils-base.
 
 3. Make sure SELinux is disabled and the SSH connection (default port number is 22)
    can pass the firewall.
@@ -123,14 +127,14 @@ steps to install and configure IUCV service.
    .. code-block:: text
 
        cd /root/IUCV
-       ./iucvserverdaemoninstaller.sh -a <auth_userid>
+       bash iucvserverdaemoninstaller.sh -a <auth_userid>
 
    Where: auth_userid is the userid of the BYOL that can talk to zLinux via
    IUCV channel, case insensitive, for example:
 
    .. code-block:: text
 
-       ./iucvserverdaemoninstaller.sh -a OPNCLOUD
+       bash iucvserverdaemoninstaller.sh -a OPNCLOUD
        Setting the authorized client userid to be: OPNCLOUD
        IUCV server daemon is configured and started successfully
 
@@ -138,7 +142,7 @@ steps to install and configure IUCV service.
 
    .. code-block:: text
 
-       ./iucvserverdaemoninstaller.sh -h
+       bash iucvserverdaemoninstaller.sh -h
 
 3. Logon your BYOL, run a simple command to check if the iucv
    channel is set up correctly by command:
