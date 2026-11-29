@@ -33,6 +33,56 @@ CONF = config.CONF
 LOG = log.LOG
 
 
+# Kernel parameters and zipl configuration to boot from a SCSI volume
+
+def _rhel_scp_string(root, fcp, wwpn, lun):
+    return ("=root=%(root)s selinux=0 zfcp.allow_lun_scan=0 "
+            "rd.zfcp=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s") % {
+            'root': root, 'fcp': fcp, 'wwpn': wwpn, 'lun': lun}
+
+
+def _rhel_zipl_script_lines(image, ramdisk, root, fcp, wwpn, lun):
+    return ['#!/bin/bash\n',
+            ('echo -e "[defaultboot]\\n'
+             'timeout=5\\n'
+             'default=boot-from-volume\\n'
+             'target=/boot/\\n'
+             '[boot-from-volume]\\n'
+             'image=%(image)s\\n'
+             'ramdisk=%(ramdisk)s\\n'
+             'parameters=\\"root=%(root)s '
+             'rd.zfcp=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s '
+             'zfcp.allow_lun_scan=0 selinux=0\\""'
+             '>/etc/zipl_volume.conf\n'
+             'zipl -c /etc/zipl_volume.conf')
+            % {'image': image, 'ramdisk': ramdisk, 'root': root,
+               'fcp': fcp, 'wwpn': wwpn, 'lun': lun}]
+
+
+def _sles_scp_string(root, fcp, wwpn, lun):
+    return ("=root=%(root)s zfcp.allow_lun_scan=0 "
+            "zfcp.device=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s") % {
+            'root': root, 'fcp': fcp, 'wwpn': wwpn, 'lun': lun}
+
+
+def _sles_zipl_script_lines(image, ramdisk, root, fcp, wwpn, lun):
+    return ['#!/bin/bash\n',
+            ('echo -e "[defaultboot]\\n'
+             'default=boot-from-volume\\n'
+             '[boot-from-volume]\\n'
+             'image=%(image)s\\n'
+             'target = /boot/zipl\\n'
+             'ramdisk=%(ramdisk)s\\n'
+             'parameters=\\"root=%(root)s '
+             'zfcp.device=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s '
+             'zfcp.allow_lun_scan=0\\""'
+             '>/etc/zipl_volume.conf\n'
+             'mkinitrd\n'
+             'zipl -c /etc/zipl_volume.conf')
+            % {'image': image, 'ramdisk': ramdisk, 'root': root,
+               'fcp': fcp, 'wwpn': wwpn, 'lun': lun}]
+
+
 @six.add_metaclass(abc.ABCMeta)
 class LinuxDist(object):
     """Linux distribution base class
@@ -45,6 +95,9 @@ class LinuxDist(object):
     fixed_ip_param...). The leaf classes correspond to the distribution
     versions; they inherit from the class of the mechanism they use.
     """
+    # prefix of the volume (de)configuration templates
+    _volume_template = None
+
     def __init__(self):
         self._smtclient = smtclient.get_smtclient()
 
@@ -220,19 +273,38 @@ class LinuxDist(object):
         """Get network file configuration path."""
         pass
 
-    @abc.abstractmethod
     def get_volume_attach_configuration_cmds(self, fcp_list, target_wwpns,
                                              target_lun, multipath,
                                              mount_point):
         "generate punch script for attachment configuration"
-        pass
+        template = self.get_template(
+            "volumeops", "%s_attach_volume.j2" % self._volume_template)
+        target_filename = mount_point.replace('/dev/', '')
+        content = template.render(fcp_list=fcp_list,
+                                  wwpns=target_wwpns,
+                                  lun=target_lun,
+                                  target_filename=target_filename)
+        return content
 
-    @abc.abstractmethod
     def get_volume_detach_configuration_cmds(self, fcp_list, target_wwpns,
                                              target_lun, multipath,
                                              mount_point, connections):
         "generate punch script for detachment configuration"
-        pass
+        if connections > 0:
+            # if this volume is the last volume
+            # we need to know it and offline the FCP devices
+            is_last_volume = 0
+        else:
+            is_last_volume = 1
+        template = self.get_template(
+            "volumeops", "%s_detach_volume.j2" % self._volume_template)
+        target_filename = mount_point.replace('/dev/', '')
+        content = template.render(fcp_list=fcp_list,
+                                  wwpns=target_wwpns,
+                                  lun=target_lun,
+                                  target_filename=target_filename,
+                                  is_last_volume=is_last_volume)
+        return content
 
     @abc.abstractmethod
     def _get_cfg_str(self, device, method, broadcast_v4, gateway_v4, ip_v4,
@@ -417,7 +489,6 @@ class LinuxIfcfgDist(LinuxDist):
     - _volume_template: prefix of the volume (de)configuration templates
     """
     _device_prefix = None
-    _volume_template = None
 
     def _get_network_file_path(self):
         return '/etc/sysconfig/network-scripts/'
@@ -522,26 +593,10 @@ class LinuxIfcfgDist(LinuxDist):
                           'cio_ignore -u'))
 
     def get_scp_string(self, root, fcp, wwpn, lun):
-        return ("=root=%(root)s selinux=0 zfcp.allow_lun_scan=0 "
-                "rd.zfcp=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s") % {
-                'root': root, 'fcp': fcp, 'wwpn': wwpn, 'lun': lun}
+        return _rhel_scp_string(root, fcp, wwpn, lun)
 
     def get_zipl_script_lines(self, image, ramdisk, root, fcp, wwpn, lun):
-        return ['#!/bin/bash\n',
-                ('echo -e "[defaultboot]\\n'
-                 'timeout=5\\n'
-                 'default=boot-from-volume\\n'
-                 'target=/boot/\\n'
-                 '[boot-from-volume]\\n'
-                 'image=%(image)s\\n'
-                 'ramdisk=%(ramdisk)s\\n'
-                 'parameters=\\"root=%(root)s '
-                 'rd.zfcp=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s '
-                 'zfcp.allow_lun_scan=0 selinux=0\\""'
-                 '>/etc/zipl_volume.conf\n'
-                 'zipl -c /etc/zipl_volume.conf')
-                % {'image': image, 'ramdisk': ramdisk, 'root': root,
-                   'fcp': fcp, 'wwpn': wwpn, 'lun': lun}]
+        return _rhel_zipl_script_lines(image, ramdisk, root, fcp, wwpn, lun)
 
     def create_active_net_interf_cmd(self):
         return 'systemctl start zvmguestconfigure.service'
@@ -550,37 +605,6 @@ class LinuxIfcfgDist(LinuxDist):
         files = os.path.join(self._get_network_file_path(),
                              self._get_all_device_filename())
         return '\nrm -f %s\n' % files
-
-    def get_volume_attach_configuration_cmds(self, fcp_list, target_wwpns,
-                                             target_lun, multipath,
-                                             mount_point):
-        template = self.get_template(
-            "volumeops", "%s_attach_volume.j2" % self._volume_template)
-        target_filename = mount_point.replace('/dev/', '')
-        content = template.render(fcp_list=fcp_list,
-                                  wwpns=target_wwpns,
-                                  lun=target_lun,
-                                  target_filename=target_filename)
-        return content
-
-    def get_volume_detach_configuration_cmds(self, fcp_list, target_wwpns,
-                                             target_lun, multipath,
-                                             mount_point, connections):
-        if connections > 0:
-            # if this volume is the last volume
-            # we need to know it and offline the FCP devices
-            is_last_volume = 0
-        else:
-            is_last_volume = 1
-        template = self.get_template(
-            "volumeops", "%s_detach_volume.j2" % self._volume_template)
-        target_filename = mount_point.replace('/dev/', '')
-        content = template.render(fcp_list=fcp_list,
-                                  wwpns=target_wwpns,
-                                  lun=target_lun,
-                                  target_filename=target_filename,
-                                  is_last_volume=is_last_volume)
-        return content
 
 
 class rhel7(LinuxIfcfgDist):
@@ -799,6 +823,7 @@ class LinuxWickedDist(LinuxDist):
       NETCONFIG_DNS_STATIC_SERVERS
     """
     _static_dns = False
+    _volume_template = 'sles'
 
     def _get_network_file_path(self):
         return '/etc/sysconfig/network/'
@@ -995,26 +1020,10 @@ class LinuxWickedDist(LinuxDist):
         return rules_str
 
     def get_scp_string(self, root, fcp, wwpn, lun):
-        return ("=root=%(root)s zfcp.allow_lun_scan=0 "
-                "zfcp.device=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s") % {
-                'root': root, 'fcp': fcp, 'wwpn': wwpn, 'lun': lun}
+        return _sles_scp_string(root, fcp, wwpn, lun)
 
     def get_zipl_script_lines(self, image, ramdisk, root, fcp, wwpn, lun):
-        return ['#!/bin/bash\n',
-                ('echo -e "[defaultboot]\\n'
-                 'default=boot-from-volume\\n'
-                 '[boot-from-volume]\\n'
-                 'image=%(image)s\\n'
-                 'target = /boot/zipl\\n'
-                 'ramdisk=%(ramdisk)s\\n'
-                 'parameters=\\"root=%(root)s '
-                 'zfcp.device=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s '
-                 'zfcp.allow_lun_scan=0\\""'
-                 '>/etc/zipl_volume.conf\n'
-                 'mkinitrd\n'
-                 'zipl -c /etc/zipl_volume.conf')
-                % {'image': image, 'ramdisk': ramdisk, 'root': root,
-                   'fcp': fcp, 'wwpn': wwpn, 'lun': lun}]
+        return _sles_zipl_script_lines(image, ramdisk, root, fcp, wwpn, lun)
 
     def _enable_network_interface(self, device, ip, broadcast):
         if len(broadcast) > 0:
@@ -1046,38 +1055,6 @@ class LinuxWickedDist(LinuxDist):
         cmd += "sed -i '/%s/d' %s\n" % (address,
                                         '/boot/zipl/active_devices.txt')
         return cmd
-
-    def get_volume_attach_configuration_cmds(self, fcp_list, target_wwpns,
-                                             target_lun, multipath,
-                                             mount_point):
-        """sles attach script generation"""
-        template = self.get_template("volumeops", "sles_attach_volume.j2")
-        target_filename = mount_point.replace('/dev/', '')
-        # TODO(bill): also consider is first attach or not
-        content = template.render(fcp_list=fcp_list,
-                                  wwpns=target_wwpns,
-                                  lun=target_lun,
-                                  target_filename=target_filename)
-        return content
-
-    def get_volume_detach_configuration_cmds(self, fcp_list, target_wwpns,
-                                             target_lun, multipath,
-                                             mount_point, connections):
-        """sles detach script generation"""
-        if connections > 0:
-            # if this volume is the last volume
-            # we need to know it and offline the FCP devices
-            is_last_volume = 0
-        else:
-            is_last_volume = 1
-        template = self.get_template("volumeops", "sles_detach_volume.j2")
-        target_filename = mount_point.replace('/dev/', '')
-        content = template.render(fcp_list=fcp_list,
-                                  wwpns=target_wwpns,
-                                  lun=target_lun,
-                                  target_filename=target_filename,
-                                  is_last_volume=is_last_volume)
-        return content
 
     def create_active_net_interf_cmd(self):
         return 'systemctl start zvmguestconfigure.service'
