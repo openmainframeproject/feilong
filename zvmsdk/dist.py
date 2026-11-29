@@ -1352,6 +1352,12 @@ class LinuxNetplanDist(LinuxDist):
 
         if first:
             cfg_files.append((network_config_file_name, cfg_str))
+            # netplan warns about configuration files readable by others.
+            # invokeScript.sh writes the file with 'cat >' after clean_cmd,
+            # and 'cat >' keeps the mode of an existing file, so create it as
+            # 0600 first.
+            clean_cmd += ('install -m 600 /dev/null %s\n' %
+                          shlex.quote(network_config_file_name))
         else:
             # TODO: create interface with cmd_strings after VM deployed
             raise Exception('Ubuntu20 is not supported to create interface'
@@ -1481,7 +1487,15 @@ class LinuxNetplanDist(LinuxDist):
                           'udevadm settle',
                           'sleep 2',
                           'znetconf -A',
-                          'netplan apply',
+                          # at first boot, zvmguestconfigure runs before
+                          # systemd-networkd: "netplan apply" would wait for
+                          # systemd-networkd, which waits for
+                          # zvmguestconfigure
+                          'if systemctl -q is-active systemd-networkd; then',
+                          '  netplan apply',
+                          'else',
+                          '  netplan generate',
+                          'fi',
                           'cio_ignore -u'))
 
     def _get_cfg_str(self, device, method, broadcast_v4, gateway_v4, ip_v4,
