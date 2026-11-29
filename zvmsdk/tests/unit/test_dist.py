@@ -549,6 +549,33 @@ class NetplanDHCPTestCase(base.SDKTestCase):
                          ethernets)
 
 
+class NetplanBootTestCase(base.SDKTestCase):
+    """netplan: first boot and mode of the configuration file"""
+
+    def setUp(self):
+        super(NetplanBootTestCase, self).setUp()
+        self.linux_dist = dist.LinuxDistManager().get_linux_dist(
+            'ubuntu26.04')()
+
+    def test_no_netplan_apply_before_networkd(self):
+        contents = self.linux_dist.get_znetconfig_contents()
+        self.assertIn('if systemctl -q is-active systemd-networkd; then\n'
+                      '  netplan apply\n'
+                      'else\n'
+                      '  netplan generate\n'
+                      'fi\n', contents)
+
+    def test_configuration_file_mode(self):
+        clean_cmd = self.linux_dist.create_network_configuration_files(
+            '/etc/netplan/', [{'method': 'dhcp', 'nic_vdev': '1000'}],
+            True, active=False)[2]
+        self.assertEqual(
+            '\nrm -f /etc/netplan/*.yaml\n'
+            'install -m 600 /dev/null '
+            '/etc/netplan/00-zvmguestconfigure-config.yaml\n',
+            clean_cmd)
+
+
 class UBUNTU20TestCase(base.SDKTestCase):
 
     @classmethod
