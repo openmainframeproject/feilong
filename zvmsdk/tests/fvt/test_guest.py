@@ -419,12 +419,12 @@ class GuestHandlerTestCase(GuestHandlerBase):
 
     def test_guest_vif_create_not_exist(self):
         resp = self.client.guest_create_network_interface('notexist',
-                                                          'rhel6.7', [])
+                                                          'rhel8.9', [])
         self.assertEqual(404, resp.status_code)
 
     def test_guest_vif_delete_not_exist(self):
         resp = self.client.guest_delete_network_interface(userid='notexist',
-                                                          os_version='rhel6.7')
+                                                          os_version='rhel8.9')
         self.assertEqual(404, resp.status_code)
 
     def test_guest_nic_query_not_exist(self):

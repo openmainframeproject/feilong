@@ -714,46 +714,6 @@ class SDKNetworkOpsTestCase(base.SDKTestCase):
         # RHEL uses DNS1= in ifcfg; dns_cmd should carry no DNS commands
         self.assertNotIn('NETCONFIG_DNS_STATIC_SERVERS', dns_cmd)
 
-    def test_create_neth_configuration_files_ubuntu16_static(self):
-        """Ubuntu16: static method → /etc/network/interfaces.d/ format."""
-        network = {'ip_addr': '192.168.2.5',
-                   'gateway_addr': '192.168.2.1',
-                   'cidr': '192.168.2.0/24',
-                   'dns_addr': ['8.8.8.8']}
-        files, dns_cmd = self.networkops._create_neth_configuration_files(
-            network, self._dist('ubuntu16'), intf_name='enc110')
-
-        path, cfg_str = files[0]
-        self.assertEqual(path, '/etc/network/interfaces.d/enc110')
-        self.assertIn('iface enc110 inet static', cfg_str)
-        self.assertIn('address 192.168.2.5', cfg_str)
-        self.assertIn('gateway 192.168.2.1', cfg_str)
-        self.assertIn('dns-nameservers 8.8.8.8', cfg_str)
-        self.assertNotIn('mtu', cfg_str)
-
-    def test_create_neth_configuration_files_ubuntu16_no_gateway(self):
-        """Ubuntu16: no gateway/broadcast → those lines are omitted."""
-        network = {'ip_addr': '192.168.2.5', 'cidr': '192.168.2.5/32'}
-        files, dns_cmd = self.networkops._create_neth_configuration_files(
-            network, self._dist('ubuntu16'), intf_name='enc110')
-
-        path, cfg_str = files[0]
-        self.assertIn('address 192.168.2.5', cfg_str)
-        self.assertNotIn('gateway', cfg_str)
-        self.assertNotIn('broadcast', cfg_str)
-
-    def test_create_neth_configuration_files_ubuntu16_with_mtu(self):
-        """Ubuntu16: writes mtu line only when mtu is provided."""
-        network = {'ip_addr': '192.168.2.5',
-                    'gateway_addr': '192.168.2.1',
-                    'cidr': '192.168.2.0/24',
-                    'mtu': 1492}
-        files, dns_cmd = self.networkops._create_neth_configuration_files(
-            network, self._dist('ubuntu16'), intf_name='enc110')
-
-        path, cfg_str = files[0]
-        self.assertIn('mtu 1492\n', cfg_str)
-
     def test_create_neth_configuration_files_ubuntu20_static(self):
         """Ubuntu20: static method → Netplan YAML dict in /etc/netplan/."""
         network = {'ip_addr': '192.168.3.5',
@@ -776,20 +736,13 @@ class SDKNetworkOpsTestCase(base.SDKTestCase):
 
     def test_create_neth_configuration_files_ubuntu20_file_mode(self):
         """Ubuntu20+: the netplan file is pre-created as 0600."""
-        for os_version in ('ubuntu20.04', 'ubuntu22.04', 'ubuntu24.04',
-                           'ubuntu25.04'):
+        for os_version in ('ubuntu20.04', 'ubuntu22.04', 'ubuntu24.04'):
             files, dns_cmd = self.networkops._create_neth_configuration_files(
                 {'method': 'dhcp'}, self._dist(os_version),
                 intf_name='enc110')
             self.assertEqual(
                 dns_cmd,
                 'install -m 600 /dev/null /etc/netplan/60-neth-enc110.yaml\n')
-
-    def test_create_neth_configuration_files_ubuntu16_no_file_cmd(self):
-        """Ubuntu16 (ifupdown) needs no mode handling."""
-        files, dns_cmd = self.networkops._create_neth_configuration_files(
-            {'method': 'dhcp'}, self._dist('ubuntu16'), intf_name='enc110')
-        self.assertEqual(dns_cmd, '')
 
     def test_create_neth_configuration_files_ubuntu20_no_gateway(self):
         """Ubuntu20: no gateway_addr omits gateway4 and routes."""

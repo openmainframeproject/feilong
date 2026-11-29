@@ -168,7 +168,7 @@ class RHEL7TestCase(base.SDKTestCase):
                                                 is_last_volume=1)
 
     def test_set_zfcp_config_files(self):
-        """ RHEL7, same to rhel6"""
+        """ RHEL7 """
         pass
 
 
@@ -375,7 +375,6 @@ class SLESTestCase(base.SDKTestCase):
     def setUp(self):
         super(SLESTestCase, self).setUp()
         self.dist_manager = dist.LinuxDistManager()
-        self.sles11_dist = self.dist_manager.get_linux_dist('sles11')()
         self.sles12_dist = self.dist_manager.get_linux_dist('sles12')()
         self.sles15_dist = self.dist_manager.get_linux_dist('sles15')()
 
@@ -507,19 +506,6 @@ class SLESTestCase(base.SDKTestCase):
                                                 lun='0x0026000000000000',
                                                 target_filename='sdz',
                                                 is_last_volume=1)
-
-
-class UBUNTUTestCase(base.SDKTestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        super(UBUNTUTestCase, cls).setUpClass()
-
-    def setUp(self):
-        super(UBUNTUTestCase, self).setUp()
-        self.dist_manager = dist.LinuxDistManager()
-        self.linux_dist = self.dist_manager.get_linux_dist('ubuntu16')()
-        self.ubuntu20_dist = self.dist_manager.get_linux_dist('ubuntu20')()
 
 
 class UBUNTU20TestCase(base.SDKTestCase):
