@@ -521,6 +521,34 @@ class UbuntuVersionsTestCase(base.SDKTestCase):
             self.assertTrue(issubclass(linux_dist, dist.LinuxNetplanDist))
 
 
+class NetplanDHCPTestCase(base.SDKTestCase):
+    """netplan: DHCP and interfaces without MTU"""
+
+    def _config(self, guest_networks):
+        linux_dist = dist.LinuxDistManager().get_linux_dist('ubuntu24')()
+        net_conf_files = linux_dist.create_network_configuration_files(
+            '/etc/netplan/', guest_networks, True, active=False)[0]
+        return net_conf_files[0][1]['network']['ethernets']
+
+    def test_dhcp(self):
+        ethernets = self._config([{'method': 'dhcp', 'nic_vdev': '1000',
+                                   'mac_addr': '02:00:00:ab:cd:ef'}])
+        self.assertEqual({'enc1000': {'dhcp4': True}}, ethernets)
+
+    def test_dhcp_with_mtu(self):
+        ethernets = self._config([{'method': 'dhcp', 'nic_vdev': '1000',
+                                   'mtu': 1500}])
+        self.assertEqual({'enc1000': {'dhcp4': True, 'mtu': '1500'}},
+                         ethernets)
+
+    def test_static_without_mtu(self):
+        ethernets = self._config([{'ip_addr': '192.168.95.10',
+                                   'cidr': '192.168.95.0/24',
+                                   'nic_vdev': '1000'}])
+        self.assertEqual({'enc1000': {'addresses': ['192.168.95.10/24']}},
+                         ethernets)
+
+
 class UBUNTU20TestCase(base.SDKTestCase):
 
     @classmethod
