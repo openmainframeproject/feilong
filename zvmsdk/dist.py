@@ -994,6 +994,10 @@ class LinuxWickedDist(LinuxDist):
     """
     _static_dns = False
     _volume_template = 'sles'
+    # DNS servers of the interfaces being configured, None if there are none;
+    # not set at all when no interface is being configured (deletion)
+    dns_v4 = None
+    _dns_known = False
 
     def _get_network_file_path(self):
         return '/etc/sysconfig/network/'
@@ -1013,6 +1017,7 @@ class LinuxWickedDist(LinuxDist):
             self.dns_v4 = dns_v4
         else:
             self.dns_v4 = None
+        self._dns_known = True
         return cfg_str
 
     def _get_route_str(self, method, gateway_v4):
@@ -1235,7 +1240,9 @@ class LinuxWickedDist(LinuxDist):
                     'znetconf -R -n',
                     'sleep 2',
                     remove_route]
-        if self._static_dns:
+        # leave the DNS configuration alone when no interface is being
+        # configured, for example when an interface is deleted
+        if self._static_dns and self._dns_known:
             replace_var = 'NETCONFIG_DNS_STATIC_SERVERS'
             replace_file = '/etc/sysconfig/network/config'
             commands.append("sed -i '/^\\s*%s=\"/d' %s" % (replace_var,
