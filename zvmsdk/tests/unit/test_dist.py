@@ -347,6 +347,18 @@ class RHCOS4TestCase(base.SDKTestCase):
         self.assertEqual(res, "10.10.0.217::10.10.0.1:24:FakeID:enc1000:none:"
                               "10.10.0.250:10.10.0.51;1000")
 
+    def test_create_coreos_parameter_no_mtu(self):
+        # the MTU is optional: without it, the parameter used to fail with
+        # KeyError, and the deployment with "No such file" (fixed_ip_param)
+        network_info = [{'nic_vdev': '1000',
+                         'ip_addr': '10.10.0.217',
+                         'gateway_addr': '10.10.0.1',
+                         'dns_addr': ['10.10.0.250'],
+                         'cidr': '10.10.0.0/24'}]
+        res = self.linux_dist.create_coreos_parameter(network_info, "FakeID")
+        self.assertEqual(res, "10.10.0.217::10.10.0.1:24:FakeID:enc1000:none:"
+                              "10.10.0.250:;1500")
+
     @mock.patch.object(smtclient.SMTClient, 'get_guest_path')
     def test_read_coreos_parameter(self, guest_path):
         guest_path.return_value = "/tmp/FakeID"
