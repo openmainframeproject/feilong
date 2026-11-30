@@ -33,6 +33,13 @@ CONF = config.CONF
 LOG = log.LOG
 
 
+def _chzdev_qeth_enable(address_read, address_write, address_data):
+    """Command that configures a qeth device persistently (s390-tools)"""
+    return ('chzdev -e qeth 0.0.%s:0.0.%s:0.0.%s layer2=1\n' %
+            (address_read.lower(), address_write.lower(),
+             address_data.lower()))
+
+
 # Kernel parameters and zipl configuration to boot from a SCSI volume
 
 def _rhel_scp_string(root, fcp, wwpn, lun):
@@ -734,9 +741,7 @@ class LinuxNetworkManagerDist(LinuxDist):
 
     def _get_cmd_str(self, address_read, address_write, address_data):
         # configure the qeth device persistently
-        return ('chzdev -e qeth 0.0.%s:0.0.%s:0.0.%s layer2=1\n' %
-                (address_read.lower(), address_write.lower(),
-                 address_data.lower()))
+        return _chzdev_qeth_enable(address_read, address_write, address_data)
 
     def _get_dns_filename(self):
         # the DNS servers are in the keyfiles, and NetworkManager writes
@@ -1326,6 +1331,13 @@ class LinuxNetplanDist(LinuxDist):
             device_cfg_str = self._generate_network_configuration(network,
                                     base_vdev)
             device_cfg[device] = device_cfg_str
+            # "znetconf -A" in znetconfig brings the qeth device online for
+            # the current boot only: configure it persistently, or it
+            # disappears at the next reboot
+            cmd_strings += _chzdev_qeth_enable(
+                base_vdev.zfill(4),
+                hex(int(base_vdev, 16) + 1)[2:].zfill(4),
+                hex(int(base_vdev, 16) + 2)[2:].zfill(4))
         # For Ubuntu 20.04 and later, when there are multi NICs,
         # there is still 1 network config yml file, all NICs are
         # written in this file, example is:
