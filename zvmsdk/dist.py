@@ -873,7 +873,12 @@ class LinuxCoreOSDist(LinuxDist):
                     for dns in vif['dns_addr']:
                         _dns[_index] = dns
                         _index += 1
-            mtu = vif['mtu']
+            # The MTU is optional, as for the other distributions.
+            # TODO: when it is not given, leave it out of the ip= kernel
+            # parameter instead of forcing 1500. unpackdiskimage always
+            # appends ":<mtu>" after "none", and systemd-network-generator
+            # rejects an empty MTU field (see issue #1001)
+            mtu = vif.get('mtu') or '1500'
             # transfor network info and hostname into form of
             # ip=<client-IP>:[<peer>]:<gateway-IP>:<netmask>:<client_hostname>
             # :<interface>:none[:[<dns1>][:<dns2>]];<mtu>
