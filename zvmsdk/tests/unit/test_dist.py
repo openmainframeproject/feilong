@@ -575,6 +575,16 @@ class NetplanBootTestCase(base.SDKTestCase):
             '/etc/netplan/00-zvmguestconfigure-config.yaml\n',
             clean_cmd)
 
+    def test_qeth_devices_persistent(self):
+        cmd_strings = self.linux_dist.create_network_configuration_files(
+            '/etc/netplan/', [{'method': 'dhcp', 'nic_vdev': '1000'},
+                              {'method': 'dhcp', 'nic_vdev': '0FFE'}],
+            True, active=False)[1]
+        self.assertEqual(
+            'chzdev -e qeth 0.0.1000:0.0.1001:0.0.1002 layer2=1\n'
+            'chzdev -e qeth 0.0.0ffe:0.0.0fff:0.0.1000 layer2=1\n',
+            cmd_strings)
+
 
 class UBUNTU20TestCase(base.SDKTestCase):
 
