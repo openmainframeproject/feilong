@@ -22,12 +22,22 @@ events it prints in a bounded in-memory buffer. API consumers read the buffer
 with ``HostEventMonitor.get_events``, which supports long polling, so they do
 not have to poll z/VM for power state changes.
 
+Only one consumer of ``smcli Event_Subscribe`` is supported per Feilong VM:
+the sdkserver. This is a convention, it is not enforced by a lock.
+
+Events can be lost without the consumers seeing it in the event stream: when
+smcli is restarted, when the SMAPI subscription is lost and established again
+and when smcli can not queue an event. In all these cases the monitor leaves a
+hole in the event sequence (see ``_mark_gap``), so every API consumer gets
+``missed: True`` and resynchronizes.
+
 NOTE: the ``smcli Event_Subscribe`` command line and its output format are an
 internal interface of this module. They are not stable and are not part of
 the Feilong contract; the contract is the ``host_get_events`` API only.
 """
 
 import collections
+import errno
 import os
 import re
 import signal
@@ -53,10 +63,12 @@ RESTART_DELAY_SECONDS = 30
 # How long stop() waits for smcli to exit before it is killed.
 STOP_WAIT_SECONDS = 5
 
-# The only line format accepted from smcli, for example:
+# The only line formats accepted from smcli, for example:
 #   EVENT LOGON    userid=LINUX001 type=0
+#   STATUS SUBSCRIBED
 _EVENT_RE = re.compile(
     r'^EVENT\s+(LOGON|LOGOFF)\s+userid=([A-Za-z0-9$#@_-]{1,8})\s+type=[01]$')
+_STATUS_RE = re.compile(r'^STATUS\s+(SUBSCRIBED|UNSUBSCRIBED|EVENT_LOST)$')
 
 _MONITOR = None
 _MONITOR_LOCK = threading.Lock()
@@ -89,6 +101,18 @@ def parse_event_line(line):
     return match.group(1), match.group(2).upper()
 
 
+def parse_status_line(line):
+    """Parse one smcli output line.
+
+    :returns: 'SUBSCRIBED', 'UNSUBSCRIBED' or 'EVENT_LOST', or None when the
+        line is not a status line.
+    """
+    match = _STATUS_RE.match(line.strip())
+    if not match:
+        return None
+    return match.group(1)
+
+
 class HostEventMonitor(object):
 
     def __init__(self, cmd=None, buffer_size=EVENT_BUFFER_SIZE,
@@ -101,9 +125,12 @@ class HostEventMonitor(object):
         # resynchronizes.
         self._seq = int(time.time() * 1000)
         self._cond = threading.Condition()
+        # True while smcli reports an established SMAPI subscription
         self._active = False
         self._stopped = threading.Event()
         self._thread = None
+        # _proc_lock makes Popen + self._proc = proc atomic against stop()
+        self._proc_lock = threading.Lock()
         self._proc = None
 
     def start(self):
@@ -129,7 +156,8 @@ class HostEventMonitor(object):
         to smcli when it comes from the same process group as sudo.
         """
         self._stopped.set()
-        proc = self._proc
+        with self._proc_lock:
+            proc = self._proc
         if proc is None:
             return
         if not self._signal_group(proc, signal.SIGTERM):
@@ -144,13 +172,30 @@ class HostEventMonitor(object):
     def _signal_group(proc, sig):
         try:
             os.killpg(proc.pid, sig)
-        except OSError:
+        except OSError as err:
+            if err.errno != errno.ESRCH:
+                # EPERM: smcli runs as root through sudo and the sdkserver
+                # is not allowed to signal it.
+                LOG.error("Unable to send signal %s to the smcli "
+                          "Event_Subscribe process group %s: %s",
+                          sig, proc.pid, err)
             return False
         return True
 
-    def _set_active(self, active):
+    def _mark_gap(self, active=None):
+        """Leave a hole in the event sequence.
+
+        Events may have been lost. The sequence is moved on without storing an
+        event, so a consumer that holds the last sequence sees that the next
+        sequence is not ``since + 1`` and gets ``missed: True``. Long polls
+        are woken up so the consumers learn it at once.
+
+        :param active: new value of the active flag, None to keep it.
+        """
         with self._cond:
-            self._active = active
+            if active is not None:
+                self._active = active
+            self._seq += 1
             self._cond.notify_all()
 
     def _add_event(self, event_type, userid):
@@ -161,36 +206,71 @@ class HostEventMonitor(object):
                                  'time': int(time.time())})
             self._cond.notify_all()
 
+    def _handle_status(self, status):
+        LOG.info("smcli Event_Subscribe status: %s", status)
+        if status == 'SUBSCRIBED':
+            # Events from the time without subscription are lost
+            self._mark_gap(active=True)
+        elif status == 'UNSUBSCRIBED':
+            self._mark_gap(active=False)
+        else:
+            self._mark_gap()
+
     def _run(self):
         while not self._stopped.is_set():
             try:
                 self._consume_smcli()
             except Exception as err:
                 LOG.error("Host event monitor failed: %s", err)
-            self._set_active(False)
+            self._mark_gap(active=False)
             if self._stopped.wait(self._restart_delay):
                 break
             LOG.warning("Restarting smcli Event_Subscribe")
 
+    @staticmethod
+    def _log_stderr(proc):
+        try:
+            for line in proc.stderr:
+                line = line.strip()
+                if line:
+                    LOG.warning("smcli Event_Subscribe: %s", line[:500])
+        except (OSError, ValueError):
+            pass
+
     def _consume_smcli(self):
-        proc = subprocess.Popen(self._cmd, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL,
-                                close_fds=True, universal_newlines=True,
-                                start_new_session=True)
-        self._proc = proc
+        with self._proc_lock:
+            if self._stopped.is_set():
+                return
+            proc = subprocess.Popen(self._cmd, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE,
+                                    close_fds=True, universal_newlines=True,
+                                    start_new_session=True)
+            self._proc = proc
         LOG.info("Started smcli Event_Subscribe, pid %s", proc.pid)
-        self._set_active(True)
+        # The new smcli has not subscribed yet: events were lost in between
+        # and the API is not active until smcli reports SUBSCRIBED.
+        self._mark_gap(active=False)
+        err_thread = threading.Thread(target=self._log_stderr, args=(proc,),
+                                      name='host-event-monitor-stderr')
+        err_thread.daemon = True
+        err_thread.start()
         try:
             for line in proc.stdout:
                 parsed = parse_event_line(line)
-                if parsed is None:
-                    LOG.debug("Ignored unexpected Event_Subscribe output")
+                if parsed is not None:
+                    self._add_event(*parsed)
                     continue
-                self._add_event(*parsed)
+                status = parse_status_line(line)
+                if status is not None:
+                    self._handle_status(status)
+                    continue
+                LOG.debug("Ignored unexpected Event_Subscribe output")
         finally:
             self._proc = None
             proc.stdout.close()
             rc = proc.wait()
+            err_thread.join(STOP_WAIT_SECONDS)
+            proc.stderr.close()
             LOG.warning("smcli Event_Subscribe exited with rc %s", rc)
 
     def get_events(self, since=None, timeout=0):
@@ -200,9 +280,13 @@ class HostEventMonitor(object):
             None, no events are returned and the result only tells the
             current ``last_seq`` to start from.
         :param timeout: seconds to wait for a new event when there is none.
-        :returns: dict with 'last_seq', 'active' (smcli is running),
-            'missed' (events were lost, the caller must resynchronize) and
-            'events' (list of dicts with seq, type, userid and time).
+            The wait also ends when events were lost. It is not cut short
+            when ``active`` is False, so a client looping on long polls does
+            not hammer the server while smcli is restarted.
+        :returns: dict with 'last_seq', 'active' (smcli has an established
+            SMAPI subscription), 'missed' (events were lost, the caller must
+            resynchronize) and 'events' (list of dicts with seq, type, userid
+            and time).
         """
         self.start()
         timeout = min(max(timeout, 0), MAX_WAIT_SECONDS)
@@ -213,12 +297,14 @@ class HostEventMonitor(object):
                 missed = False
                 if since is not None:
                     newer = [e for e in self._events if e['seq'] > since]
+                    # Every sequence after 'since' must be a stored event.
+                    # A hole (events dropped by the buffer, or a gap left by
+                    # _mark_gap anywhere, even at the end) means events may
+                    # have been lost.
                     missed = since > self._seq or (
-                        since < self._seq and
-                        (not newer or newer[0]['seq'] != since + 1))
+                        len(newer) != self._seq - since)
                 remaining = deadline - time.time()
-                if (since is None or newer or missed or remaining <= 0 or
-                        not self._active):
+                if since is None or newer or missed or remaining <= 0:
                     return {'last_seq': self._seq, 'active': self._active,
                             'missed': missed, 'events': newer}
                 self._cond.wait(remaining)

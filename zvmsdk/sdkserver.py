@@ -280,6 +280,9 @@ def start_daemon():
     server = SDKServer()
     try:
         server.setup()
+        # Start collecting host events now, so the first GET /host/events
+        # does not find the monitor inactive.
+        hostevents.get_monitor().start()
         server.run()
     except Exception as err:
         LOG.error("sdkserver caught exception: %s", err)

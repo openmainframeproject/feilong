@@ -200,7 +200,7 @@ static int drainLogonLogoff(int publish) {
 
     while (msgrcv(msqid, &logBuf, sizeof(log_message_struct), 0, IPC_NOWAIT) > 0) {
         total++;
-        if (!publish) {
+        if (!publish || logBuf.mType == MSGTYPE_FATAL) {
             continue;
         }
         logBuf.messageStruct.userid[sizeof(logBuf.messageStruct.userid) - 1] = '\0';
@@ -217,7 +217,8 @@ static int drainLogonLogoff(int publish) {
 /*
  * Block until one logon/logoff message arrives on the IPC queue, then
  * publish it.  Returns 1 if a message was published, 0 if interrupted by
- * a signal (SIGINT, SIGTERM, or SIGALRM), -1 on a hard queue error.
+ * a signal (SIGINT, SIGTERM, or SIGALRM), -1 on a hard queue error or when
+ * the backend reported that it can not work (MSGTYPE_FATAL).
  */
 static int waitAndPublish(void) {
     char linebuf[512];
@@ -238,6 +239,10 @@ static int waitAndPublish(void) {
         return -1;
     }
 
+    if (logBuf.mType == MSGTYPE_FATAL) {
+        return -1;
+    }
+
     logBuf.messageStruct.userid[sizeof(logBuf.messageStruct.userid) - 1] = '\0';
     snprintf(linebuf, sizeof(linebuf), "EVENT %-8s userid=%s type=%d\n",
              (logBuf.messageStruct.eventType == 0) ? "LOGON" : "LOGOFF",
@@ -249,6 +254,8 @@ static int waitAndPublish(void) {
 
 int eventSubscribe(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP) {
     int option;
+    int rc;
+    int exitRc = 0;
     long timeoutSeconds = 0;   /* 0 = run until signal */
     char *endP;
     struct sigaction sa;
@@ -281,10 +288,17 @@ int eventSubscribe(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
                     "  Subscribe to z/VM logon/logoff events.  The zthin event listener runs\n"
                     "  inside this process, so events are only collected while this command\n"
                     "  is running.  Each event is printed to stdout as a single line.\n"
-                    "  Status and error messages are written to stderr.\n\n"
+                    "  Error messages are written to stderr.  Only one consumer of this\n"
+                    "  command is supported per Feilong VM, the sdkserver.  This is not\n"
+                    "  enforced.\n\n"
                     "  Event line format:\n"
                     "    EVENT LOGON    userid=<id> type=0\n"
                     "    EVENT LOGOFF   userid=<id> type=1\n\n"
+                    "  Status line format (events may have been lost around these lines):\n"
+                    "    STATUS SUBSCRIBED     the SMAPI subscription is established\n"
+                    "    STATUS UNSUBSCRIBED   the SMAPI subscription is lost, it is retried\n"
+                    "    STATUS EVENT_LOST     an event could not be queued and was dropped\n\n"
+                    "  The exit code is non-zero when events can not be collected.\n\n"
                     "  Options:\n"
                     "    -t  How many seconds to listen before exiting (0 = run forever).\n"
                     "        Default: 0 (run until SIGINT/SIGTERM).\n");
@@ -310,12 +324,24 @@ int eventSubscribe(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
     sigaction(SIGTERM, &sa, NULL);
     sigaction(SIGALRM, &sa, NULL);
 
+    /* Report the state of the SMAPI subscription on stdout (STATUS lines) */
+    vmbkendStatusToStdout = 1;
+
     /*
-     * Ensure the backend thread (vmbkendMain) is running.  It creates the IPC
-     * queue and signals thread_initialized_cv before returning, so the queue
-     * is guaranteed to exist by the time vmbkendCheck() returns.
+     * Ensure the backend thread (vmbkendMain) is running in this process.  It
+     * creates the IPC queue and signals thread_initialized_cv before
+     * returning, so the queue is guaranteed to exist by the time
+     * vmbkendCheck() returns.
+     *
+     * When another process already owns the backend (VMBKEND_ALREADY_RUNNING),
+     * the shared queue is read anyway.  Preventing a second consumer is not
+     * done yet, only one Event_Subscribe consumer per VM is supported.
      */
-    vmbkendCheck(vmapiContextP);
+    rc = vmbkendCheck(vmapiContextP);
+    if (rc != 0 && rc != VMBKEND_ALREADY_RUNNING) {
+        fprintf(stderr, "ERROR: Unable to start the event backend (rc=%d).\n", rc);
+        return 1;
+    }
 
     if (eventSubscribe_stop) {
         return 0;
@@ -339,10 +365,16 @@ int eventSubscribe(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
         alarm((unsigned int) timeoutSeconds);
     }
 
-    fprintf(stderr, "INFO: Listening for z/VM logon/logoff events. Press Ctrl-C to stop.\n");
+    fprintf(stderr, "INFO: Listening for z/VM logon/logoff events.\n");
 
+    /*
+     * vmbkendFatal is checked before each wait: the backend sets it before it
+     * sends the MSGTYPE_FATAL message, which the drain above may have removed.
+     */
     while (!eventSubscribe_stop) {
-        if (waitAndPublish() < 0) {
+        if (vmbkendFatal || waitAndPublish() < 0) {
+            fprintf(stderr, "ERROR: The event backend stopped working.\n");
+            exitRc = 1;
             break;
         }
     }
@@ -351,7 +383,7 @@ int eventSubscribe(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
     drainLogonLogoff(1);
 
     fprintf(stderr, "INFO: Event_Subscribe stopped.\n");
-    return 0;
+    return exitRc;
 }
 
 int eventUnsubscribe(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP) {

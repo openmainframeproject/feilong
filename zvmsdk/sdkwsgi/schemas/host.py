@@ -27,13 +27,19 @@ volume = {
 }
 
 
+# Unlike parameter_types.non_negative_integer, an empty value is rejected,
+# the handler converts the value with int().
+_events_integer = {
+    'type': 'string',
+    'pattern': '^[0-9]{1,18}$'
+}
+
+
 events = {
     'type': 'object',
     'properties': {
-        'since': parameter_types.single_param(
-            parameter_types.non_negative_integer),
-        'timeout': parameter_types.single_param(
-            parameter_types.non_negative_integer)
+        'since': parameter_types.single_param(_events_integer),
+        'timeout': parameter_types.single_param(_events_integer)
     },
     'additionalProperties': False
 }

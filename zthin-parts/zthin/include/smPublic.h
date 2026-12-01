@@ -440,7 +440,18 @@ void sysinfo(struct _vmApiInternalContext* vmapiContextP, int anArgc, const char
 int testDigit(char aChar);
 const char* vmApiMessageText(struct _vmApiInternalContext* vmapiContextP);
 int vmbkendCacheEntryInvalidate(struct _vmApiInternalContext* vmapiContextP, char *pathP, char *useridP);
+/* Returns 0 when the backend was started in this process,
+ * VMBKEND_ALREADY_RUNNING when another process owns it (not an error),
+ * other non-zero values on failure. */
+#define VMBKEND_ALREADY_RUNNING 1
 int vmbkendCheck(struct _vmApiInternalContext* vmapiContextP);
+/* Message type used to wake up the Event_Subscribe reader on a fatal error */
+#define MSGTYPE_FATAL 2
+extern volatile int vmbkendStatusToStdout;
+extern volatile int vmbkendFatal;
+void vmbkendSetSubscribed(int subscribed);
+void vmbkendReportEventLost(void);
+void vmbkendReportFatal(struct _vmApiInternalContext* vmapiContextP, const char *reason);
 void vmbkendGetCachePath(struct _vmApiInternalContext* vmapiContextP, char *pathP);
 void *vmbkendMain(void* vmapiContextP);
 void *vmbkendMain_iucv(void* vmapiContextP);

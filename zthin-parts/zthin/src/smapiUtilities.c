@@ -149,6 +149,66 @@ static const int backendSemaphoreReleaseN = sizeof(backendSemaphoreRelease) / si
 pthread_mutex_t mutex;
 pthread_cond_t thread_initialized_cv;
 
+/*
+ * Set by smcli Event_Subscribe so that the state of the SMAPI subscription is
+ * reported on stdout as "STATUS <state>" lines.  Other callers leave it 0.
+ */
+volatile int vmbkendStatusToStdout = 0;
+
+/* Set when the event backend can not work.  smcli Event_Subscribe exits. */
+volatile int vmbkendFatal = 0;
+
+/* Only written by the iucv thread */
+static int vmbkendSubscribed = 0;
+
+/*
+ * Report a change of the SMAPI Event_Subscribe state on stdout, for the
+ * sdkserver: STATUS SUBSCRIBED or STATUS UNSUBSCRIBED.  Nothing is printed
+ * when the state did not change.
+ */
+void vmbkendSetSubscribed(int subscribed) {
+    subscribed = subscribed ? 1 : 0;
+    if (subscribed == vmbkendSubscribed) {
+        return;
+    }
+    vmbkendSubscribed = subscribed;
+    if (vmbkendStatusToStdout) {
+        printf("STATUS %s\n", subscribed ? "SUBSCRIBED" : "UNSUBSCRIBED");
+        fflush(stdout);
+    }
+}
+
+/* A logon/logoff event could not be handed over to the IPC queue. */
+void vmbkendReportEventLost(void) {
+    if (vmbkendStatusToStdout) {
+        printf("STATUS EVENT_LOST\n");
+        fflush(stdout);
+    }
+}
+
+/*
+ * The event backend can not work any more.  Remember it and wake up the
+ * reader of the logon/logoff queue (smcli Event_Subscribe) with a message of
+ * type MSGTYPE_FATAL.  The flag is set before the message is sent, so the
+ * reader finds it even when it discards the message.
+ */
+void vmbkendReportFatal(struct _vmApiInternalContext* vmapiContextP, const char *reason) {
+    char line[LINESIZE];
+    log_message_buf fatalBuf;
+    int msqid;
+
+    vmbkendFatal = 1;
+    snprintf(line, sizeof(line), "vmbkend: event backend failed: %s", reason);
+    logLine(vmapiContextP, 'E', line);
+
+    msqid = msgget(MSGKEY, IPC_CREAT | 0666);
+    if (msqid >= 0) {
+        memset(&fatalBuf, 0, sizeof(fatalBuf));
+        fatalBuf.mType = MSGTYPE_FATAL;
+        (void) msgsnd(msqid, &fatalBuf, sizeof(log_message_struct), IPC_NOWAIT);
+    }
+}
+
 typedef struct vmbkendMain_tdata {
     int thread_no;
     struct in_addr Addrs;
@@ -1232,7 +1292,7 @@ int vmbkendCheck(struct _vmApiInternalContext* vmapiContextP) {
 
     if (1 != backendSemaphoreValue) {
         vmapiContextP->checkBackendFlag = 1;  // Mark the backend as running
-        return rc;  // Backend running
+        return VMBKEND_ALREADY_RUNNING;  // Backend runs in another process
     }
 
     // If vmbkend daemon not started, start it
@@ -1242,7 +1302,15 @@ int vmbkendCheck(struct _vmApiInternalContext* vmapiContextP) {
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
     pthread_mutex_lock(&mutex);
     rc = pthread_create(&thread, &attr, vmbkendMain, (void *) vmapiContextP);
+    if (rc != 0) {
+        pthread_mutex_unlock(&mutex);
+        return rc;
+    }
     pthread_cond_wait(&thread_initialized_cv, &mutex);
+    pthread_mutex_unlock(&mutex);
+    if (vmbkendFatal) {
+        return -1;  // The backend gave up while starting
+    }
     return 0;
 }
 
@@ -1480,6 +1548,7 @@ void *vmbkendMain(void *data) {
                 smMemoryGroupTerminate(vmapiContextP);
                 vmapiContextP->memContext = saveMemoryGroup;
                 close(serverSock);
+                vmbkendFatal = 1;
                 pthread_cond_signal(&thread_initialized_cv);
                 pthread_mutex_unlock(&mutex);
                 pthread_exit(NULL);
@@ -1523,6 +1592,7 @@ void *vmbkendMain(void *data) {
             smMemoryGroupTerminate(vmapiContextP);
             vmapiContextP->memContext = saveMemoryGroup;
             close(serverSock);
+            vmbkendFatal = 1;
             pthread_cond_signal(&thread_initialized_cv);
             pthread_mutex_unlock(&mutex);
             pthread_exit(NULL);
@@ -1532,6 +1602,7 @@ void *vmbkendMain(void *data) {
         smMemoryGroupTerminate(vmapiContextP);
         vmapiContextP->memContext = saveMemoryGroup;
         close(serverSock);
+        vmbkendFatal = 1;
         pthread_cond_signal(&thread_initialized_cv);
         pthread_mutex_unlock(&mutex);
         pthread_exit(NULL);
@@ -1559,8 +1630,7 @@ void *vmbkendMain(void *data) {
     vmapiContextP->memContext = saveMemoryGroup;
 
     // Signal the caller (vmbkendCheck) that queues are ready, then release
-    // the mutex before spawning the iucv thread — vmbkendMain_iucv also
-    // calls pthread_mutex_lock(&mutex) at startup and would deadlock otherwise.
+    // the mutex.
     pthread_cond_signal(&thread_initialized_cv);
     pthread_mutex_unlock(&mutex);
 
@@ -1573,8 +1643,8 @@ void *vmbkendMain(void *data) {
         pthread_attr_setdetachstate(&iucvAttr, PTHREAD_CREATE_DETACHED);
         rc = pthread_create(&iucvThread, &iucvAttr, vmbkendMain_iucv, (void *) vmapiContextP);
         if (rc != 0) {
-            snprintf(line, sizeof(line), "vmbkendMain: failed to create iucv thread, rc=%d", rc);
-            logLine(vmapiContextP, 'E', line);
+            snprintf(line, sizeof(line), "failed to create iucv thread, rc=%d", rc);
+            vmbkendReportFatal(vmapiContextP, line);
         } else {
             logLine(vmapiContextP, 'I', "vmbkendMain: iucv thread started");
         }
@@ -2163,9 +2233,6 @@ void  *vmbkendMain_iucv(void *context) {
     int msqid, dirChng_msqid, ssi_msqid, rel_msqid;
     int msgflg = IPC_CREAT | 0666;
     char line[LINESIZE + LINESIZE];
-    char path[BUFLEN + 1];
-    char cachePath[BUFLEN + 1];
-    struct sembuf operations[1];
     time_t ltime;
     smMemoryGroupContext localMemoryGroup;
     smMemoryGroupContext * saveMemoryGroup;
@@ -2276,6 +2343,8 @@ void  *vmbkendMain_iucv(void *context) {
             smMemoryGroupInitialize(vmapiContextP);
 
             smrc = vmbkendMain_Event_Subscribe(&vmapiContext);
+            // The subscription is over, whatever the reason was.
+            vmbkendSetSubscribed(0);
 
             smMemoryGroupFreeAll(vmapiContextP);
             smMemoryGroupTerminate(vmapiContextP);
@@ -2298,6 +2367,9 @@ void  *vmbkendMain_iucv(void *context) {
             smrc = 0;
         }
     }
+
+    // The loop only ends when a message queue can not be obtained.
+    vmbkendReportFatal(vmapiContextP, "message queue not available");
 
     saveMemoryGroup = vmapiContextP->memContext;
     vmapiContextP->memContext = &localMemoryGroup;
@@ -2537,6 +2609,10 @@ int vmbkendMain_Event_Subscribe(struct _vmApiInternalContext* vmapiContextP) {
     TRACE_START(vmapiContextP, TRACEAREA_BACKGROUND_DIRECTORY_NOTIFICATION_THREAD, TRACELEVEL_DETAILS);
     sprintf(line, "Event_Subscribe receive of Request Id succeeded %u \n", requestId);
     TRACE_END_DEBUG(vmapiContextP, line);
+
+    // SMAPI accepted the request.  If it rejects it afterwards, the
+    // caller reports the subscription as lost.
+    vmbkendSetSubscribed(1);
 
     // Loop reading and processing notifications on the established socket.
     // Each notification begins with a length of the output.
@@ -3105,6 +3181,7 @@ int vmbkendMain_setSmapiSubscribeEventData(struct _vmApiInternalContext* vmapiCo
                         TRACE_END_DEBUG(vmapiContextP, line);
                         // We can still process other events if we get a message get error so
                         // we don't need to leave the routine until all events have been processed.
+                        vmbkendReportEventLost();
                     } else {
                         strcpy(logStruct.userid, userid);
                         logStruct.eventType = eventType;
@@ -3118,6 +3195,7 @@ int vmbkendMain_setSmapiSubscribeEventData(struct _vmApiInternalContext* vmapiCo
                             TRACE_END_DEBUG(vmapiContextP, line);
                             // We can still process other events if we get a message send error so
                             // we don't need to leave the routine until all events have been processed.
+                            vmbkendReportEventLost();
                         } else {
                             TRACE_START(vmapiContextP, TRACEAREA_BACKGROUND_DIRECTORY_NOTIFICATION_THREAD, TRACELEVEL_DETAILS);
                             sprintf(line, "msgsnd for logon/off, queue:%d, userid: %s, eventType: %d, buflen: %d\n", msqid,
