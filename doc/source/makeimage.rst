@@ -31,7 +31,7 @@ These are the requirements for an image to be captured and deployed by Feilong:
 
 where x is the zLinux's minor release number.
 
-**Note**: FBA as root disk type is not supported for RHEL 8.1
+**NOTE**: FBA as root disk type is not supported for RHEL 8.1
 
 2. The supported root disk type for capture/deploy are:
 
@@ -155,6 +155,37 @@ steps to install and configure IUCV service.
 
 If above commands execute successfully, you may continue to next steps.
 Otherwise, stop here and re-check the configuration.
+
+**NOTE**: /opt/zthin/bin/IUCV/iucvserv is dynamically linked: it needs a C
+library at least as recent as the one of the system where it was built. Check
+the versions it requires on the BYOL, and the version of the zLinux:
+
+.. code-block:: text
+
+    objdump -T /opt/zthin/bin/IUCV/iucvserv | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+    ldd --version | head -1
+
+If the zLinux has an older C library, with a BYOL whose iucvserv requires
+glibc 2.34, the IUCV server daemon does not start, the command of step 3
+fails with "ERROR connecting socket: Connection refused". This happens
+for example wth RHEL 8 (glibc 2.28), SLES 12 (glibc 2.22),
+or Ubuntu 20.04 (glibc 2.31).
+
+As a workaround, build a statically linked iucvserv on the BYOL,
+and copy it over the iucvserv of the IUCV directory before step 2.
+Use it only in that case: a static iucvserv is larger
+(about 780 KB instead of 22 KB), and it does not get the security fixes
+of the C library of the zLinux.
+
+The build needs gcc and the static C library
+(glibc-devel-static on SLES, glibc-static on RHEL, libc6-dev on Ubuntu):
+
+.. code-block:: text
+
+    gcc -static -s -I <feilong_source>/zthin-parts/zthin/include/IUCV \
+        -o iucvserv <feilong_source>/zthin-parts/zthin/src/IUCV/iucvserver.c
+
+Where: <feilong_source> is a copy of the Feilong source.
 
 
 Configuration of cloud-init in zLinux
@@ -755,6 +786,9 @@ OPNCLOUD, and that <feilong_source> is a copy of the Feilong source.
        cp /opt/zthin/bin/IUCV/iucvserv /mnt/usr/bin/iucvserv
        cp /opt/zthin/bin/IUCV/iucvserd.service /mnt/usr/lib/systemd/system/
        echo -n OPNCLOUD > /mnt/etc/iucv_authorized_userid
+
+   For a zLinux with an older C library than the BYOL, copy the statically linked
+   iucvserv instead, see `Installation and Configuration of IUCV service in zLinux`_.
 
 3. Install zvmguestconfigure, with the service file tailored for the
    distribution as described in
