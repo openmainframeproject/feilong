@@ -34,10 +34,20 @@ LOG = log.LOG
 
 
 def _chzdev_qeth_enable(address_read, address_write, address_data):
-    """Command that configures a qeth device persistently (s390-tools)"""
-    return ('chzdev -e qeth 0.0.%s:0.0.%s:0.0.%s layer2=1\n' %
-            (address_read.lower(), address_write.lower(),
-             address_data.lower()))
+    """Command that configures a qeth device persistently (s390-tools)
+
+    chzdev refuses to set layer2 on an online device, even to its current
+    value, and then does not write the persistent configuration either.
+    The device can already be online, for example when the rd.znet kernel
+    parameter of the image brought it online at boot: then only write
+    the persistent configuration.
+    """
+    read = address_read.lower()
+    device = ('qeth 0.0.%s:0.0.%s:0.0.%s layer2=1' %
+              (read, address_write.lower(), address_data.lower()))
+    return ('if [ "$(cat /sys/bus/ccw/devices/0.0.%s/online 2> /dev/null)"'
+            ' = 1 ]; then chzdev -p -e %s; else chzdev -e %s; fi\n' %
+            (read, device, device))
 
 
 # Kernel parameters and zipl configuration to boot from a SCSI volume
