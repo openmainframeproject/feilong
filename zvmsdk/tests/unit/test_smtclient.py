@@ -219,6 +219,49 @@ class SDKSMTClientTestCases(base.SDKTestCase):
         add_mdisks.assert_called_with(user_id, disk_list)
         add_guest.assert_called_with(user_id)
 
+    @mock.patch.object(smtclient.SMTClient, 'delete_userid')
+    @mock.patch.object(database.GuestDbOperator, 'delete_guest_by_userid')
+    @mock.patch.object(smtclient.SMTClient, 'add_mdisks')
+    @mock.patch.object(smtclient.SMTClient, '_request')
+    @mock.patch.object(database.GuestDbOperator, 'add_guest')
+    def test_create_vm_rollback_on_add_mdisks_failure(self, add_guest, request,
+                                                      add_mdisks,
+                                                      delete_guest_db,
+                                                      delete_userid):
+        user_id = 'fakeuser'
+        disk_list = [{'size': '1g',
+                      'is_boot_disk': True,
+                      'disk_pool': 'ECKD:NOTEXIST',
+                      'format': 'ext3'}]
+        add_mdisks.side_effect = exception.SDKSMTRequestFailed(
+            {'overallRC': 8, 'rc': 420, 'rs': 8}, 'disk pool not defined')
+
+        self.assertRaises(exception.SDKSMTRequestFailed,
+                          self._smtclient.create_vm,
+                          user_id, 2, 1024, disk_list, 'osdflt',
+                          10, '4G', '', '', '', [], {}, '', [])
+        add_guest.assert_called_once_with(user_id)
+        delete_guest_db.assert_called_once_with(user_id)
+        delete_userid.assert_called_once_with(user_id)
+
+    @mock.patch.object(smtclient.SMTClient, 'delete_userid')
+    @mock.patch.object(database.GuestDbOperator, 'delete_guest_by_userid')
+    @mock.patch.object(smtclient.SMTClient, '_request')
+    @mock.patch.object(database.GuestDbOperator, 'add_guest')
+    def test_create_vm_rollback_on_add_guest_db_failure(self, add_guest,
+                                                        request,
+                                                        delete_guest_db,
+                                                        delete_userid):
+        user_id = 'fakeuser'
+        add_guest.side_effect = exception.SDKBaseException('db error')
+
+        self.assertRaises(exception.SDKBaseException,
+                          self._smtclient.create_vm,
+                          user_id, 2, 1024, [], 'osdflt',
+                          10, '4G', '', '', '', [], {}, '', [])
+        delete_guest_db.assert_not_called()
+        delete_userid.assert_called_once_with(user_id)
+
     @mock.patch.object(smtclient.SMTClient, 'add_mdisks')
     @mock.patch.object(smtclient.SMTClient, '_request')
     @mock.patch.object(database.GuestDbOperator, 'add_guest')
