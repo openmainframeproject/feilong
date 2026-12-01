@@ -23,6 +23,19 @@ from zvmsdk import smtclient
 from zvmsdk.tests.unit import base
 
 
+class ChzdevTestCase(base.SDKTestCase):
+
+    def test_chzdev_qeth_enable(self):
+        # chzdev cannot set layer2 on an online device: for a device that
+        # is already online, only the persistent configuration is written
+        self.assertEqual(
+            'if [ "$(cat /sys/bus/ccw/devices/0.0.0ffe/online 2> /dev/null)"'
+            ' = 1 ]; then '
+            'chzdev -p -e qeth 0.0.0ffe:0.0.0fff:0.0.1000 layer2=1; else '
+            'chzdev -e qeth 0.0.0ffe:0.0.0fff:0.0.1000 layer2=1; fi\n',
+            dist._chzdev_qeth_enable('0FFE', '0FFF', '1000'))
+
+
 class RHEL7TestCase(base.SDKTestCase):
 
     @classmethod
@@ -593,8 +606,8 @@ class NetplanBootTestCase(base.SDKTestCase):
                               {'method': 'dhcp', 'nic_vdev': '0FFE'}],
             True, active=False)[1]
         self.assertEqual(
-            'chzdev -e qeth 0.0.1000:0.0.1001:0.0.1002 layer2=1\n'
-            'chzdev -e qeth 0.0.0ffe:0.0.0fff:0.0.1000 layer2=1\n',
+            dist._chzdev_qeth_enable('1000', '1001', '1002') +
+            dist._chzdev_qeth_enable('0ffe', '0fff', '1000'),
             cmd_strings)
 
 
@@ -825,8 +838,8 @@ class NetworkManagerTestCase(base.SDKTestCase):
         self.assertNotIn('mtu=', net_conf_files[1][1])
         # qeth devices are configured persistently
         self.assertEqual(
-            'chzdev -e qeth 0.0.1000:0.0.1001:0.0.1002 layer2=1\n'
-            'chzdev -e qeth 0.0.1003:0.0.1004:0.0.1005 layer2=1\n',
+            dist._chzdev_qeth_enable('1000', '1001', '1002') +
+            dist._chzdev_qeth_enable('1003', '1004', '1005'),
             net_conf_cmds)
         # old keyfiles are removed, new ones are created with mode 0600
         self.assertEqual(
