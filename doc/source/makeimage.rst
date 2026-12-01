@@ -65,7 +65,11 @@ sdkserver to make the changes take effect.
      option under zvm section in /etc/zvmsdk/zvmsdk.conf. The recommendation vdev of root
      disk is 0100, this is also the default value.
 
-  d. The root disk should have a single partition
+  d. The root disk should have a single partition. An ECKD root disk may
+     also have a /boot/zipl partition before the root partition, as the SLES
+     images built with KIWI do: the root file system must then be on the last
+     partition, which Feilong extends when the image is deployed to a larger
+     disk. On an FBA root disk, Feilong only extends a single partition
 
   e. Feilong only support deploy an image to a disk larger or equal than
      the source image's root disk size , otherwise, it would result in loss of data.
