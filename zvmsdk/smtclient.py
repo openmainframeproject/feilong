@@ -872,8 +872,12 @@ class SMTClient(object):
 
         # Add the guest to db immediately after user created
         action = "add guest '%s' to database" % userid
-        with zvmutils.log_and_reraise_sdkbase_error(action):
-            self._GuestDbOperator.add_guest(userid)
+        try:
+            with zvmutils.log_and_reraise_sdkbase_error(action):
+                self._GuestDbOperator.add_guest(userid)
+        except Exception:
+            self._rollback_created_vm(userid, delete_from_db=False)
+            raise
 
         # Continue to add disk, if vdisk is None, it means
         # it's not only one vdisk device and we need add disks.
@@ -883,11 +887,29 @@ class SMTClient(object):
             # not perform mkfs against root disk
             if disk_list[0].get('is_boot_disk'):
                 disk_list[0].update({'format': 'none'})
-            return self.add_mdisks(userid, disk_list) + swap_device
+            try:
+                return self.add_mdisks(userid, disk_list) + swap_device
+            except Exception:
+                self._rollback_created_vm(userid, delete_from_db=True)
+                raise
 
         # For the swap only case, we must return swap disk in order to make guest config
         # handle other remaining jobs
         return disk_list
+
+    def _rollback_created_vm(self, userid, delete_from_db=True):
+        """Best-effort cleanup of a newly created guest when a later step fails."""
+        if delete_from_db:
+            try:
+                self._GuestDbOperator.delete_guest_by_userid(userid)
+            except Exception as err:
+                LOG.warning("Failed to delete guest '%s' from database "
+                            "during rollback: %s", userid, err)
+        try:
+            self.delete_userid(userid)
+        except Exception as err:
+            LOG.warning("Failed to delete userid '%s' from directory "
+                        "during rollback: %s", userid, err)
 
     def _add_mdisk(self, userid, disk, vdev):
         """Create one disk for userid
