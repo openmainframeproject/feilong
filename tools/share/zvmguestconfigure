@@ -51,7 +51,7 @@ function onlineDevice {
   if (( rc != 0 )); then
     if [[ -e /sbin/cio_ignore ]]; then
       rc=$(/sbin/cio_ignore -r 0.0.$device > /dev/null; echo $?)
-      which udevadm &> /dev/null && udevadm settle || udevsettle
+      command -v udevadm > /dev/null && udevadm settle || udevsettle
     fi
     rc=$(/sbin/chccwdev -e $device > /dev/null; echo $?)
     if (( rc != 0 )); then
@@ -59,7 +59,7 @@ function onlineDevice {
       return 1
     fi
   fi
-  which udevadm &> /dev/null && udevadm settle || udevsettle
+  command -v udevadm > /dev/null && udevadm settle || udevsettle
   return 0
 }
 
