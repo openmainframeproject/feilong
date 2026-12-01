@@ -741,6 +741,19 @@ also remove the connection profiles whose name is not
 profiles it names this way, and a remaining profile would compete with
 them for the same device.
 
+cloud-init has run on the zLinux: it may have written SSH settings that would
+apply to every deployed VM, for example /etc/ssh/sshd_config.d/50-cloud-init.conf
+with ``PasswordAuthentication no`` on Ubuntu. Remove them, unless you want them
+in the image:
+
+.. code-block:: text
+
+    rm -f /etc/ssh/sshd_config.d/50-cloud-init.conf
+
+Also remove the files that the installer leaves behind: they can hold
+passwords or keys. Step 7 of `Alternative: Preparation of the zLinux Offline`_
+lists them.
+
 Alternative: Preparation of the zLinux Offline
 ----------------------------------------------
 
