@@ -156,6 +156,30 @@ steps to install and configure IUCV service.
 If above commands execute successfully, you may continue to next steps.
 Otherwise, stop here and re-check the configuration.
 
+**NOTE**: /opt/zthin/bin/IUCV/iucvserv is dynamically linked: it needs a C
+library at least as recent as the one of the system where it was built. Check
+the versions it requires on the BYOL, and the version of the zLinux:
+
+.. code-block:: text
+
+    objdump -T /opt/zthin/bin/IUCV/iucvserv | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+    ldd --version | head -1
+
+If the zLinux has an older C library, for example RHEL 8 (glibc 2.28), SLES 12
+(glibc 2.22) or Ubuntu 20.04 (glibc 2.31) with a BYOL whose iucvserv requires
+glibc 2.34, the IUCV server daemon does not start, and the command of step 3
+fails with "ERROR connecting socket: Connection refused". Build then a
+statically linked iucvserv on the BYOL, and copy it over the iucvserv of the
+IUCV directory before step 2. The build needs gcc and the static C library
+(glibc-devel-static on SLES, glibc-static on RHEL, libc6-dev on Ubuntu):
+
+.. code-block:: text
+
+    gcc -static -s -I <feilong_source>/zthin-parts/zthin/include/IUCV \
+        -o iucvserv <feilong_source>/zthin-parts/zthin/src/IUCV/iucvserver.c
+
+Where: <feilong_source> is a copy of the Feilong source.
+
 
 Configuration of cloud-init in zLinux
 -------------------------------------
@@ -748,7 +772,9 @@ OPNCLOUD, and that <feilong_source> is a copy of the Feilong source.
    Where: <dasdX> is the device name that lsdasd shows, for example dasdb.
 
 2. Install the IUCV server. These are the steps of
-   iucvserverdaemoninstaller.sh, without starting the service:
+   iucvserverdaemoninstaller.sh, without starting the service. For a zLinux
+   with an older C library than the BYOL, copy the statically linked iucvserv
+   instead, see `Installation and Configuration of IUCV service in zLinux`_:
 
    .. code-block:: text
 
