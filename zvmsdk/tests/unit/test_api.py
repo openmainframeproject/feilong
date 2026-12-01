@@ -495,6 +495,199 @@ class SDKAPITestCase(base.SDKTestCase):
         cge.assert_called_once_with(self.userid, raise_exc=False)
         cue.assert_called_once_with(self.userid)
 
+    @mock.patch("zvmsdk.database.FCPDbOperator.get_all")
+    @mock.patch("zvmsdk.database.NetworkDbOperator."
+                "switch_select_record_for_userid")
+    @mock.patch("zvmsdk.database.GuestDbOperator.get_guest_by_userid")
+    @mock.patch("zvmsdk.utils.check_userid_exist")
+    @mock.patch("zvmsdk.vmops.VMOps.rename_guest")
+    @mock.patch("zvmsdk.vmops.VMOps.check_guests_exist_in_db")
+    def test_guest_rename(self, cge, rename_guest, cue, get_guest,
+                          switch_select, fcp_get_all):
+        # the decorator checks old_userid, new_userid is checked on the table
+        cge.return_value = True
+        get_guest.return_value = None
+        cue.return_value = False
+        switch_select.return_value = []
+        # an FCP of another guest, and one that is not attached
+        fcp_get_all.return_value = [
+            {'assigner_id': 'OTHERVM', 'owner': 'OTHERVM'},
+            {'assigner_id': '', 'owner': 'NONE'}]
+        rename_guest.return_value = {'old_userid': 'OLDVM01', 'new_userid': 'NEWVM01'}
+        res = self.api.guest_rename('OLDVM01', 'NEWVM01')
+        self.assertEqual(res, {'old_userid': 'OLDVM01', 'new_userid': 'NEWVM01'})
+        get_guest.assert_called_once_with('NEWVM01')
+        cue.assert_called_once_with('NEWVM01')
+        switch_select.assert_called_once_with('NEWVM01')
+        rename_guest.assert_called_once_with('OLDVM01', 'NEWVM01')
+
+    @mock.patch("zvmsdk.database.FCPDbOperator.get_all")
+    @mock.patch("zvmsdk.database.NetworkDbOperator."
+                "switch_select_record_for_userid")
+    @mock.patch("zvmsdk.database.GuestDbOperator.get_guest_by_userid")
+    @mock.patch("zvmsdk.utils.check_userid_exist")
+    @mock.patch("zvmsdk.vmops.VMOps.rename_guest")
+    @mock.patch("zvmsdk.vmops.VMOps.check_guests_exist_in_db")
+    def test_guest_rename_new_has_leftover_switch_records(
+            self, cge, rename_guest, cue, get_guest, switch_select,
+            fcp_get_all):
+        # e.g. a guest deletion that failed half-way: the switch table
+        # would reject the rename after the directory is renamed
+        cge.return_value = True
+        get_guest.return_value = None
+        cue.return_value = False
+        switch_select.return_value = [
+            {'userid': 'NEWVM01', 'interface': '1000', 'switch': 'VSW1'}]
+        fcp_get_all.return_value = []
+        self.assertRaises(exception.SDKObjectAlreadyExistError,
+                          self.api.guest_rename, 'OLDVM01', 'NEWVM01')
+        rename_guest.assert_not_called()
+
+    @mock.patch("zvmsdk.database.FCPDbOperator.get_all")
+    @mock.patch("zvmsdk.database.NetworkDbOperator."
+                "switch_select_record_for_userid")
+    @mock.patch("zvmsdk.database.GuestDbOperator.get_guest_by_userid")
+    @mock.patch("zvmsdk.utils.check_userid_exist")
+    @mock.patch("zvmsdk.vmops.VMOps.rename_guest")
+    @mock.patch("zvmsdk.vmops.VMOps.check_guests_exist_in_db")
+    def test_guest_rename_new_has_leftover_fcp_records(
+            self, cge, rename_guest, cue, get_guest, switch_select,
+            fcp_get_all):
+        cge.return_value = True
+        get_guest.return_value = None
+        cue.return_value = False
+        switch_select.return_value = []
+        for fcp in ({'assigner_id': 'NEWVM01', 'owner': 'NONE'},
+                    {'assigner_id': '', 'owner': 'NEWVM01'},
+                    # the columns are case insensitive in the database
+                    {'assigner_id': 'newvm01', 'owner': 'NONE'}):
+            fcp_get_all.return_value = [
+                {'assigner_id': 'OTHERVM', 'owner': 'OTHERVM'}, fcp]
+            self.assertRaises(exception.SDKObjectAlreadyExistError,
+                              self.api.guest_rename, 'OLDVM01', 'NEWVM01')
+        rename_guest.assert_not_called()
+
+    @mock.patch("zvmsdk.database.FCPDbOperator.get_all")
+    @mock.patch("zvmsdk.database.NetworkDbOperator."
+                "switch_select_record_for_userid")
+    @mock.patch("zvmsdk.database.GuestDbOperator.get_guest_by_userid")
+    @mock.patch("zvmsdk.utils.check_userid_exist")
+    @mock.patch("zvmsdk.vmops.VMOps.rename_guest")
+    @mock.patch("zvmsdk.vmops.VMOps.check_guests_exist_in_db")
+    def test_guest_rename_new_named_none(self, cge, rename_guest, cue,
+                                         get_guest, switch_select,
+                                         fcp_get_all):
+        # 'NONE' is the owner of the FCP devices that are not attached, it
+        # must not make a guest called NONE impossible
+        cge.return_value = True
+        get_guest.return_value = None
+        cue.return_value = False
+        switch_select.return_value = []
+        fcp_get_all.return_value = [{'assigner_id': '', 'owner': 'NONE'}]
+        self.api.guest_rename('OLDVM01', 'NONE')
+        rename_guest.assert_called_once_with('OLDVM01', 'NONE')
+
+    @mock.patch("zvmsdk.vmops.VMOps.rename_guest")
+    @mock.patch("zvmsdk.vmops.VMOps.check_guests_exist_in_db")
+    def test_guest_rename_old_not_exist(self, cge, rename_guest):
+        cge.side_effect = exception.SDKObjectNotExistError(
+            obj_desc="Guest 'OLDVM01'", modID='guest')
+        self.assertRaises(exception.SDKObjectNotExistError,
+                          self.api.guest_rename, 'OLDVM01', 'NEWVM01')
+        rename_guest.assert_not_called()
+
+    @mock.patch("zvmsdk.database.GuestDbOperator.get_guest_by_userid")
+    @mock.patch("zvmsdk.utils.check_userid_exist")
+    @mock.patch("zvmsdk.vmops.VMOps.rename_guest")
+    @mock.patch("zvmsdk.vmops.VMOps.check_guests_exist_in_db")
+    def test_guest_rename_new_exists_in_db(self, cge, rename_guest, cue,
+                                           get_guest):
+        cge.return_value = True
+        get_guest.return_value = ('id', 'NEWVM01', '', '0', '')
+        cue.return_value = False
+        self.assertRaises(exception.SDKObjectAlreadyExistError,
+                          self.api.guest_rename, 'OLDVM01', 'NEWVM01')
+        rename_guest.assert_not_called()
+
+    @mock.patch("zvmsdk.database.GuestDbOperator.get_guest_by_userid")
+    @mock.patch("zvmsdk.utils.check_userid_exist")
+    @mock.patch("zvmsdk.vmops.VMOps.rename_guest")
+    @mock.patch("zvmsdk.vmops.VMOps.check_guests_exist_in_db")
+    def test_guest_rename_new_is_stale_migrated_record(self, cge,
+                                                       rename_guest, cue,
+                                                       get_guest):
+        # guest_list() hides the guests marked as migrated, but the row
+        # is still there and would break the UNIQUE userid constraint. The
+        # table is queried directly, check_guests_exist_in_db is not used
+        # for new_userid.
+        cge.return_value = True
+        get_guest.return_value = ('id', 'NEWVM01', '', '0',
+                                  '{"migrated": 1}')
+        cue.return_value = False
+        self.assertRaises(exception.SDKObjectAlreadyExistError,
+                          self.api.guest_rename, 'OLDVM01', 'NEWVM01')
+        # only the decorator called it, for old_userid
+        cge.assert_called_once_with(['OLDVM01'])
+        rename_guest.assert_not_called()
+
+    @mock.patch("zvmsdk.database.GuestDbOperator.get_guest_by_userid")
+    @mock.patch("zvmsdk.utils.check_userid_exist")
+    @mock.patch("zvmsdk.vmops.VMOps.rename_guest")
+    @mock.patch("zvmsdk.vmops.VMOps.check_guests_exist_in_db")
+    def test_guest_rename_new_exists_only_on_zvm(self, cge, rename_guest, cue,
+                                                 get_guest):
+        cge.return_value = True
+        get_guest.return_value = None
+        cue.return_value = True
+        self.assertRaises(exception.SDKObjectAlreadyExistError,
+                          self.api.guest_rename, 'OLDVM01', 'NEWVM01')
+        cue.assert_called_once_with('NEWVM01')
+        rename_guest.assert_not_called()
+
+    @mock.patch("zvmsdk.vmops.VMOps.check_guests_exist_in_db")
+    def test_guest_rename_invalid_userid(self, cge):
+        self.assertRaises(exception.SDKInvalidInputFormat,
+                          self.api.guest_rename, 'OLDVM01', 'TOOLONGUSERID')
+        self.assertRaises(exception.SDKInvalidInputFormat,
+                          self.api.guest_rename, 'OLDVM01', 'BAD*ID')
+        self.assertRaises(exception.SDKInvalidInputFormat,
+                          self.api.guest_rename, 'OLDVM01', '')
+
+    @mock.patch("zvmsdk.vmops.VMOps.rename_guest")
+    @mock.patch("zvmsdk.vmops.VMOps.check_guests_exist_in_db")
+    def test_guest_rename_invalid_new_userid_formats(self, cge, rename_guest):
+        for bad in ('NEWVM0123', 'NEW VM', 'NEW-VM', 'NEW_VM', 'NEW.VM',
+                    ' ', None, 123, 'NEWVM01\n'):
+            self.assertRaises(exception.SDKInvalidInputFormat,
+                              self.api.guest_rename, 'OLDVM01', bad)
+        # invalid input must be rejected before the new_userid checks/rename
+        rename_guest.assert_not_called()
+
+    @mock.patch("zvmsdk.database.FCPDbOperator.get_all")
+    @mock.patch("zvmsdk.database.NetworkDbOperator."
+                "switch_select_record_for_userid")
+    @mock.patch("zvmsdk.database.GuestDbOperator.get_guest_by_userid")
+    @mock.patch("zvmsdk.utils.check_userid_exist")
+    @mock.patch("zvmsdk.vmops.VMOps.rename_guest")
+    @mock.patch("zvmsdk.vmops.VMOps.check_guests_exist_in_db")
+    def test_guest_rename_valid_new_userid_formats(self, cge, rename_guest,
+                                                   cue, get_guest,
+                                                   switch_select,
+                                                   fcp_get_all):
+        cue.return_value = False
+        get_guest.return_value = None
+        switch_select.return_value = []
+        fcp_get_all.return_value = []
+        # 1 and 8 characters are the boundaries, lowercase is accepted
+        # and converted to uppercase
+        for new, expected in (('A', 'A'), ('NEWVM123', 'NEWVM123'),
+                              ('newvm01', 'NEWVM01'), ('1234', '1234')):
+            cge.reset_mock()
+            rename_guest.reset_mock()
+            cge.return_value = True
+            self.api.guest_rename('oldvm01', new)
+            rename_guest.assert_called_once_with('OLDVM01', expected)
+
     @mock.patch("zvmsdk.monitor.ZVMMonitor.inspect_stats")
     def test_guest_inspect_cpus_list(self, inspect_stats):
         self.api.guest_inspect_stats(self.userid_list)
@@ -1007,3 +1200,170 @@ class SDKAPITestCase(base.SDKTestCase):
         results = self.api.host_diskpool_get_info(details=True)
         self.assertEqual(results, disk_pool_details)
         dp_info.assert_has_calls([mock.call('fakepool1', True), mock.call('fakepool2', True)])
+
+    # ------------------------------------------------------------------
+    # guest_create_network_interface
+    # ------------------------------------------------------------------
+    @mock.patch('zvmsdk.networkops.NetworkOPS.create_nic')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.network_configuration')
+    def test_guest_create_network_interface_old_call_no_ip_addr(self, mock_net_config, mock_create_nic):
+        mock_create_nic.return_value = '1000'
+        guest_networks = [{'nic_vdev': '1000'}]
+        result = self.api.guest_create_network_interface(self.userid, 'rhel7', guest_networks)
+        mock_create_nic.assert_called_once_with(self.userid, vdev='1000', nic_id=None, mac_addr=None, active=False)
+        mock_net_config.assert_called_once_with(self.userid, 'rhel7', [{'nic_vdev': '1000'}], active=False)
+        self.assertEqual(result, [{'nic_vdev': '1000'}])
+
+    @mock.patch('zvmsdk.networkops.NetworkOPS.create_nic')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.network_configuration')
+    def test_guest_create_network_interface_with_ip_addr(self, mock_net_config, mock_create_nic):
+        mock_create_nic.return_value = '1000'
+        guest_networks = [{'nic_vdev': '1000', 'ip_addr': '192.168.1.10', 'cidr': '192.168.1.0/24'}]
+        result = self.api.guest_create_network_interface(self.userid, 'rhel7', guest_networks)
+        mock_create_nic.assert_called_once_with(self.userid, vdev='1000', nic_id=None, mac_addr=None, active=False)
+        mock_net_config.assert_called_once_with(
+            self.userid, 'rhel7',
+            [{'nic_vdev': '1000', 'ip_addr': '192.168.1.10',
+              'cidr': '192.168.1.0/24'}],
+            active=False)
+        self.assertEqual(result, [{'nic_vdev': '1000', 'ip_addr': '192.168.1.10', 'cidr': '192.168.1.0/24'}])
+
+    def test_guest_create_network_interface_empty_list(self):
+        self.assertRaises(exception.SDKInvalidInputFormat,
+                          self.api.guest_create_network_interface,
+                          self.userid, 'rhel7', [])
+
+    def test_guest_create_network_interface_invalid_dns(self):
+        guest_networks = [{'nic_vdev': '1000', 'dns_addr': 'not-a-list'}]
+        self.assertRaises(exception.SDKInvalidInputTypes,
+                          self.api.guest_create_network_interface,
+                          self.userid, 'rhel7', guest_networks)
+
+        guest_networks2 = [{'nic_vdev': '1000', 'dns_addr': [123]}]
+        self.assertRaises(exception.SDKInvalidInputFormat,
+                          self.api.guest_create_network_interface,
+                          self.userid, 'rhel7', guest_networks2)
+
+    def test_guest_create_network_interface_invalid_mtu(self):
+        guest_networks = [{'nic_vdev': '1000', 'mtu': 'invalid'}]
+        self.assertRaises(exception.SDKInvalidInputFormat,
+                          self.api.guest_create_network_interface,
+                          self.userid, 'rhel7', guest_networks)
+
+        guest_networks2 = [{'nic_vdev': '1000', 'mtu': 100}]
+        self.assertRaises(exception.SDKInvalidInputFormat,
+                          self.api.guest_create_network_interface,
+                          self.userid, 'rhel7', guest_networks2)
+
+    # ------------------------------------------------------------------
+    # guest_configure_network_interface_ip
+    # ------------------------------------------------------------------
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.zdirect_network_configuration')
+    def test_guest_configure_network_interface_ip(self, mock_zdirect,
+                                                  mock_chk):
+        """Happy path: validates, delegates to networkops, returns the dict."""
+        mock_chk.return_value = True
+        guest_network = {'ip_addr': '192.168.1.10',
+                         'gateway_addr': '192.168.1.1',
+                         'cidr': '192.168.1.0/24'}
+        result = self.api.guest_configure_network_interface_ip(
+            self.userid, 'rhel7', guest_network, '00000110')
+        # active defaults to False so the guest is not rebooted
+        mock_zdirect.assert_called_once_with(self.userid, 'rhel7',
+                                             '00000110', guest_network,
+                                             active=False)
+        self.assertEqual(result, guest_network)
+
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    @mock.patch('zvmsdk.smtclient.SMTClient.get_neth_interface_info')
+    @mock.patch('zvmsdk.smtclient.SMTClient.is_rhcos')
+    def test_guest_configure_network_interface_ip_rhcos(self, mock_is_rhcos,
+                                                        mock_intf, mock_chk):
+        """rhcos is rejected by networkops before any guest operation."""
+        mock_chk.return_value = True
+        mock_is_rhcos.return_value = True
+        guest_network = {'ip_addr': '192.168.1.10',
+                         'cidr': '192.168.1.0/24'}
+        self.assertRaises(exception.SDKFunctionNotImplementError,
+                          self.api.guest_configure_network_interface_ip,
+                          self.userid, 'rhcos4', guest_network,
+                          '00000110')
+        mock_intf.assert_not_called()
+
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.zdirect_network_configuration')
+    def test_guest_configure_network_interface_ip_invalid_pcif(self,
+                                                               mock_zdirect,
+                                                               mock_chk):
+        """Trailing newline and non-str pcif are rejected."""
+        mock_chk.return_value = True
+        guest_network = {'ip_addr': '192.168.1.10',
+                         'cidr': '192.168.1.0/24'}
+        for bad in ('110\n', 272, None, '', 'xyz', '123456789'):
+            self.assertRaises(exception.SDKInvalidInputFormat,
+                              self.api.guest_configure_network_interface_ip,
+                              self.userid, 'rhel7', guest_network, bad)
+        mock_zdirect.assert_not_called()
+
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    def test_guest_configure_network_interface_ip_invalid_ip(self, mock_chk):
+        """Invalid ip_addr raises SDKInvalidInputFormat."""
+        mock_chk.return_value = True
+        guest_network = {'ip_addr': 'not-an-ip',
+                         'cidr': '192.168.1.0/24'}
+        self.assertRaises(exception.SDKInvalidInputFormat,
+                          self.api.guest_configure_network_interface_ip,
+                          self.userid, 'rhel7', guest_network, '00000110')
+
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    def test_guest_configure_network_interface_ip_invalid_mac(self, mock_chk):
+        """Invalid mac_addr raises SDKInvalidInputFormat."""
+        mock_chk.return_value = True
+        guest_network = {'mac_addr': 'ZZ:ZZ:ZZ:ZZ:ZZ:ZZ',
+                         'cidr': '192.168.1.0/24'}
+        self.assertRaises(exception.SDKInvalidInputFormat,
+                          self.api.guest_configure_network_interface_ip,
+                          self.userid, 'rhel7', guest_network, '00000110')
+
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    def test_guest_configure_network_interface_ip_invalid_cidr(self, mock_chk):
+        """Invalid cidr raises SDKInvalidInputFormat."""
+        mock_chk.return_value = True
+        guest_network = {'ip_addr': '192.168.1.10',
+                         'cidr': 'not-a-cidr'}
+        self.assertRaises(exception.SDKInvalidInputFormat,
+                          self.api.guest_configure_network_interface_ip,
+                          self.userid, 'rhel7', guest_network, '00000110')
+
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    def test_guest_configure_network_interface_ip_missing_ip_addr(self, mock_chk):
+        """Static method with no ip_addr raises SDKInvalidInputFormat."""
+        mock_chk.return_value = True
+        # method defaults to static when absent; ip_addr must be provided
+        guest_network = {'cidr': '192.168.1.0/24'}
+        self.assertRaises(exception.SDKInvalidInputFormat,
+                          self.api.guest_configure_network_interface_ip,
+                          self.userid, 'rhel7', guest_network, '00000110')
+
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    def test_guest_configure_network_interface_ip_explicit_static_missing_ip(self,
+                                                                              mock_chk):
+        """Explicit method=static with no ip_addr raises SDKInvalidInputFormat."""
+        mock_chk.return_value = True
+        guest_network = {'method': 'static', 'cidr': '192.168.1.0/24'}
+        self.assertRaises(exception.SDKInvalidInputFormat,
+                          self.api.guest_configure_network_interface_ip,
+                          self.userid, 'rhel7', guest_network, '00000110')
+
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.zdirect_network_configuration')
+    def test_guest_configure_network_interface_ip_dhcp(self, mock_zdirect,
+                                                       mock_chk):
+        """dhcp method: no ip/cidr required, passes validation."""
+        mock_chk.return_value = True
+        guest_network = {'method': 'dhcp'}
+        result = self.api.guest_configure_network_interface_ip(
+            self.userid, 'rhel7', guest_network, '00000110')
+        mock_zdirect.assert_called_once()
+        self.assertEqual(result, guest_network)

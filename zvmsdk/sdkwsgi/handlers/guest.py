@@ -218,6 +218,21 @@ class VMHandler(object):
                                         active=active)
         return info
 
+    @validation.schema(guest.configure_network_interface_ip)
+    def configure_network_interface_ip(self, userid, body=None):
+        interface = body['interface']
+        version = interface['os_version']
+        network = interface.get('guest_network', None)
+        pcif = interface['pcif']
+        active = interface.get('active', False)
+        active = util.bool_from_string(active, strict=True)
+        info = self.client.send_request('guest_configure_network_interface_ip',
+                                        userid, os_version=version,
+                                        guest_network=network,
+                                        pcif=pcif,
+                                        active=active)
+        return info
+
     @validation.schema(guest.create_disks)
     def create_disks(self, userid, body=None):
         disk_info = body['disk_info']
@@ -243,6 +258,13 @@ class VMHandler(object):
                                         vdev_list)
 
         return info
+
+    @validation.schema(guest.rename)
+    def rename(self, userid, body=None):
+        new_userid = body['new_userid']
+        rename_value = self.client.send_request('guest_rename', userid, new_userid)
+        LOG.info(rename_value)
+        return rename_value
 
     @validation.schema(guest.nic_couple_uncouple)
     def nic_couple_uncouple(self, userid, vdev, body):
@@ -712,6 +734,23 @@ def guest_create(req):
 
 @util.SdkWsgify
 @tokens.validate
+def guest_rename(req):
+    def _guest_rename(userid, req):
+        action = get_handler()
+        body = util.extract_json(req.body)
+        return action.rename(userid, body=body)
+
+    userid = util.wsgi_path_item(req.environ, 'userid')
+    info = _guest_rename(userid, req)
+    info_json = json.dumps(info)
+    req.response.status = util.get_http_code_from_sdk_return(info)
+    req.response.body = utils.to_utf8(info_json)
+    req.response.content_type = 'application/json'
+    return req.response
+
+
+@util.SdkWsgify
+@tokens.validate
 def guest_list(req):
     def _guest_list():
         action = get_handler()
@@ -870,6 +909,26 @@ def guest_delete_network_interface(req):
 
     userid = util.wsgi_path_item(req.environ, 'userid')
     info = _guest_delete_network_interface(userid, req)
+
+    info_json = json.dumps(info)
+    req.response.body = utils.to_utf8(info_json)
+    req.response.status = util.get_http_code_from_sdk_return(info)
+    req.response.content_type = 'application/json'
+    return req.response
+
+
+@util.SdkWsgify
+@tokens.validate
+def guest_configure_network_interface_ip(req):
+
+    def _guest_configure_network_interface_ip(userid, req):
+        action = get_handler()
+        body = util.extract_json(req.body)
+
+        return action.configure_network_interface_ip(userid, body=body)
+
+    userid = util.wsgi_path_item(req.environ, 'userid')
+    info = _guest_configure_network_interface_ip(userid, req)
 
     info_json = json.dumps(info)
     req.response.body = utils.to_utf8(info_json)

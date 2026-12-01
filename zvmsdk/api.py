@@ -103,6 +103,7 @@ class SDKAPI(object):
         self._volumeop = volumeop.get_volumeop()
         self._GuestDbOperator = database.get_db_backend().guest()
         self._NetworkDbOperator = database.get_db_backend().network()
+        self._FCPDbOperator = database.get_db_backend().fcp()
 
     @check_guest_exist()
     def guest_start(self, userid, timeout=0):
@@ -1186,6 +1187,113 @@ class SDKAPI(object):
         LOG.info("%s successfully." % action)
 
     @check_guest_exist()
+    def guest_rename(self, old_userid, new_userid):
+        """Rename a virtual machine.
+        This operation renames a VM by changing its userid in the z/VM directory
+        using the DIRMAINT facility.
+        After a successful rename:
+        - The VM's directory entry is updated with the new userid
+        - The SDK database (guests, switch and fcp tables) is updated to
+          reflect the new userid, and the guest id, metadata and comments
+          are preserved
+        - The SMAPI namelist and the vswitch authorization (including the
+          user VLAN ids) are updated
+        :param str old_userid: Current userid of the VM (will be converted to
+               uppercase)
+        :param str new_userid: New userid for the VM (will be converted to
+               uppercase)
+        :returns: Dictionary with rename result
+            {
+                'old_userid': 'OLDVM01',
+                'new_userid': 'NEWVM01'
+            }
+        :raises: SDKObjectNotExistError if old_userid doesn't exist
+        :raises: SDKInvalidInputFormat if new_userid is not 1-8 alphanumeric
+                 characters
+        :raises: SDKObjectAlreadyExistError if new_userid already exists, in
+                 the guests database, on z/VM, or if switch or FCP records of
+                 new_userid are left over in the database
+        :raises: SDKConflictError if the VM is not powered off
+        :raises: SDKSMTRequestFailed if the DIRMAINT rename operation fails,
+                 nothing is changed in this case
+        :raises: SDKGuestOperationError (rs=18) if the guest was renamed in the
+                 z/VM directory, but a local update (guests, switch or fcp
+                 table, vswitch authorization) failed. The message lists the
+                 steps that were updated, the remaining state must be
+                 corrected manually
+        Example:
+            >>> api = SDKAPI()
+            >>> # Ensure VM is powered off first
+            >>> api.guest_stop('OLDVM01')
+            >>> # Perform the rename
+            >>> result = api.guest_rename('OLDVM01', 'NEWVM01')
+            >>> print(result)
+            {'old_userid': 'OLDVM01', 'new_userid': 'NEWVM01'}
+        Note:
+            - This function requires z/VM 7.4 with APAR VM66893 (CMS Feature
+            Pack 6, PTF UM90596), which adds the SMAPI API used to rename
+            the userid in the z/VM user directory
+            - The VM must be in a powered-off state before renaming
+            - The new userid must not already exist in the system
+            - The new userid must be 1-8 alphanumeric characters, otherwise
+            SDKInvalidInputFormat is raised
+            - This operation cannot be undone; to revert, you must rename again
+        """
+        # Validate new_userid length and format (1-8 alphanumeric chars, same
+        # rule as the REST API 'userid' parameter type) before touching DB
+        # or backend
+        if (not isinstance(new_userid, six.string_types) or
+                not re.match(r'^[a-zA-Z0-9]{1,8}\Z', new_userid)):
+            raise exception.SDKInvalidInputFormat(
+                msg=("new_userid '%s' must be 1-8 characters long and contain "
+                     "only alphanumeric characters" % new_userid))
+
+        # old_userid is already upper-cased and verified to exist in the
+        # database by the @check_guest_exist() decorator.
+        new_userid = new_userid.upper()
+
+        # new_userid must exist neither in the guests database nor on z/VM.
+        # Query the table directly: guest_list() hides the guests marked as
+        # migrated, but their rows still hold the UNIQUE userid.
+        if (self._GuestDbOperator.get_guest_by_userid(new_userid) or
+                zvmutils.check_userid_exist(new_userid)):
+            LOG.error("Guest '%s' already exists" % new_userid)
+            raise exception.SDKObjectAlreadyExistError(
+                obj_desc=("Guest '%s'" % new_userid), modID='guest')
+
+        # Leftovers of a guest that was not deleted completely would break
+        # the rename after the directory is renamed: a switch row for
+        # new_userid violates the PRIMARY KEY (userid, interface), and an
+        # fcp row would be silently merged with the FCP devices of the
+        # renamed guest. Refuse before SMAPI is called.
+        if self._NetworkDbOperator.switch_select_record_for_userid(
+                new_userid):
+            LOG.error("Switch records of '%s' already exist" % new_userid)
+            raise exception.SDKObjectAlreadyExistError(
+                obj_desc=("Switch records of guest '%s'" % new_userid),
+                modID='guest')
+        # 'NONE' is the owner of an FCP device that is not attached to a
+        # guest, not a userid
+        if any(str(fcp['assigner_id']).upper() == new_userid or
+               (new_userid != 'NONE' and
+                str(fcp['owner']).upper() == new_userid)
+               for fcp in self._FCPDbOperator.get_all()):
+            LOG.error("FCP records of '%s' already exist" % new_userid)
+            raise exception.SDKObjectAlreadyExistError(
+                obj_desc=("FCP records of guest '%s'" % new_userid),
+                modID='guest')
+
+        # Perform the rename operation
+        action = ("rename guest from '%(old)s' to '%(new)s'" %
+                  {'old': old_userid, 'new': new_userid})
+        with zvmutils.log_and_reraise_sdkbase_error(action):
+            result = self._vmops.rename_guest(old_userid, new_userid)
+
+        LOG.info("Successfully renamed guest from '%s' to '%s'" %
+                 (old_userid, new_userid))
+        return result
+
+    @check_guest_exist()
     def guest_create_disks(self, userid, disk_list):
         """Add disks to an existing guest VM.
 
@@ -2174,6 +2282,93 @@ class SDKAPI(object):
         """
         self._volumeop.detach_volume_from_instance(connection_info)
 
+    @staticmethod
+    def _check_guest_networks_provided(guest_networks):
+        if len(guest_networks) == 0:
+            errmsg = ("API guest_create_network_interface: "
+                      "Network information is required but not provided")
+            raise exception.SDKInvalidInputFormat(msg=errmsg)
+
+    @staticmethod
+    def _validate_guest_network(network,
+                                api_name='guest_create_network_interface',
+                                require_ip=False):
+        """Validate the format of one guest network info dictionary.
+
+        :param network: dict of network fields to validate
+        :param api_name: caller API name used in error messages
+        :param require_ip: when True, ip_addr and cidr are mandatory for the
+               static method (an IP is being configured, not only a NIC
+               being created)
+        """
+        if not isinstance(network, dict):
+            raise exception.SDKInvalidInputTypes(
+                api_name, str(dict), str(type(network)))
+
+        if network.get('mac_addr') is not None:
+            if not zvmutils.valid_mac_addr(network['mac_addr']):
+                errmsg = ("API %s: Invalid MAC address, format should be "
+                          "xx:xx:xx:xx:xx:xx, where x is a hexadecimal "
+                          "digit" % api_name)
+                raise exception.SDKInvalidInputFormat(msg=errmsg)
+
+        method = 'static'
+        if network.get('method') is not None:
+            method = network['method'].lower()
+        if method not in ('static', 'dhcp'):
+            errmsg = ("API %s: Invalid initialization method, it should be "
+                      "either static or dhcp" % api_name)
+            raise exception.SDKInvalidInputFormat(msg=errmsg)
+
+        # DNS addresses end up in guest config files and shell commands
+        # whatever the method is, so always validate them.
+        if network.get('dns_addr') is not None:
+            if not isinstance(network['dns_addr'], list):
+                raise exception.SDKInvalidInputTypes(
+                    api_name,
+                    str(list), str(type(network['dns_addr'])))
+            for dns in network['dns_addr']:
+                if not (isinstance(dns, str) and netaddr.valid_ipv4(dns)):
+                    errmsg = ("API %s: Invalid DNS IP address, it should "
+                              "be a value between 0.0.0.0 and "
+                              "255.255.255.255" % api_name)
+                    raise exception.SDKInvalidInputFormat(msg=errmsg)
+
+        if network.get('mtu') is not None:
+            mtu = str(network['mtu'])
+            if not (mtu.isdigit() and 576 <= int(mtu) <= 65535):
+                errmsg = ("API %s: Invalid MTU, it should be an integer "
+                          "between 576 and 65535" % api_name)
+                raise exception.SDKInvalidInputFormat(msg=errmsg)
+
+        if method == 'static':
+            if require_ip:
+                for key in ('ip_addr', 'cidr'):
+                    if network.get(key) is None:
+                        errmsg = ("API %s: %s is required when method is "
+                                  "static" % (api_name, key))
+                        raise exception.SDKInvalidInputFormat(msg=errmsg)
+            if network.get('ip_addr') is not None:
+                if not netaddr.valid_ipv4(network['ip_addr']):
+                    errmsg = ("API %s: Invalid IP address, it should be a "
+                              "value between 0.0.0.0 and 255.255.255.255"
+                              % api_name)
+                    raise exception.SDKInvalidInputFormat(msg=errmsg)
+
+            if network.get('gateway_addr') is not None:
+                if not netaddr.valid_ipv4(network['gateway_addr']):
+                    errmsg = ("API %s: Invalid gateway IP address, it should "
+                              "be a value between 0.0.0.0 and 255.255.255.255"
+                              % api_name)
+                    raise exception.SDKInvalidInputFormat(msg=errmsg)
+
+            if network.get('cidr') is not None:
+                if not zvmutils.valid_cidr(network['cidr']):
+                    errmsg = ("API %s: Invalid CIDR, format should be "
+                              "a.b.c.d/n, where a.b.c.d is a IP address, "
+                              "and n is a value between 0 and 32" % api_name)
+                    raise exception.SDKInvalidInputFormat(msg=errmsg)
+
     @check_guest_exist()
     def guest_create_network_interface(self, userid, os_version,
                                        guest_networks, active=False):
@@ -2222,80 +2417,20 @@ class SDKAPI(object):
         :returns: guest_networks list, including nic_vdev for each network
         :rtype: list
         """
-        if len(guest_networks) == 0:
-            errmsg = ("API guest_create_network_interface: "
-                      "Network information is required but not provided")
-            raise exception.SDKInvalidInputFormat(msg=errmsg)
+        self._check_guest_networks_provided(guest_networks)
 
         for network in guest_networks:
-            vdev = nic_id = mac_addr = ip_addr = OSA = None
+            self._validate_guest_network(network)
+
+            vdev = nic_id = mac_addr = OSA = None
             if 'nic_vdev' in network.keys():
                 vdev = network['nic_vdev']
             if 'osa_device' in network.keys():
                 OSA = network['osa_device']
             if 'nic_id' in network.keys():
                 nic_id = network['nic_id']
-
-            if (('mac_addr' in network.keys()) and
-                (network['mac_addr'] is not None)):
+            if network.get('mac_addr') is not None:
                 mac_addr = network['mac_addr']
-                if not zvmutils.valid_mac_addr(mac_addr):
-                    errmsg = ("API guest_create_network_interface: "
-                              "Invalid MAC address, format should be "
-                              "xx:xx:xx:xx:xx:xx, where x is a hexadecimal "
-                              "digit")
-                    raise exception.SDKInvalidInputFormat(msg=errmsg)
-
-            method = 'static'
-            if (('method' in network.keys()) and
-                (network['method'] is not None)):
-                method = network['method'].lower()
-            if method == 'static':
-                if (('ip_addr' in network.keys()) and
-                    (network['ip_addr'] is not None)):
-                    ip_addr = network['ip_addr']
-                    if not netaddr.valid_ipv4(ip_addr):
-                        errmsg = ("API guest_create_network_interface: "
-                                  "Invalid IP address, it should be a "
-                                  "value between 0.0.0.0 and 255.255.255.255")
-                        raise exception.SDKInvalidInputFormat(msg=errmsg)
-
-                if (('dns_addr' in network.keys()) and
-                    (network['dns_addr'] is not None)):
-                    if not isinstance(network['dns_addr'], list):
-                        raise exception.SDKInvalidInputTypes(
-                            'guest_config_network',
-                            str(list), str(type(network['dns_addr'])))
-                    for dns in network['dns_addr']:
-                        if not netaddr.valid_ipv4(dns):
-                            errmsg = ("API guest_create_network_interface: "
-                                      "Invalid DNS IP address, it should be a "
-                                      "value between 0.0.0.0 and 255.255.255.255")
-                            raise exception.SDKInvalidInputFormat(msg=errmsg)
-
-                if (('gateway_addr' in network.keys()) and
-                    (network['gateway_addr'] is not None)):
-                    if not netaddr.valid_ipv4(
-                                        network['gateway_addr']):
-                        errmsg = ("API guest_create_network_interface: "
-                                  "Invalid gateway IP address, it should be a "
-                                  "value between 0.0.0.0 and 255.255.255.255")
-                        raise exception.SDKInvalidInputFormat(msg=errmsg)
-
-                if (('cidr' in network.keys()) and
-                    (network['cidr'] is not None)):
-                    if not zvmutils.valid_cidr(network['cidr']):
-                        errmsg = ("API guest_create_network_interface: "
-                                  "Invalid CIDR, format should be a.b.c.d/n, where "
-                                  "a.b.c.d is a IP address, and n is a value "
-                                  "between 0 and 32")
-                        raise exception.SDKInvalidInputFormat(msg=errmsg)
-
-            elif method != 'dhcp':
-                errmsg = ("API guest_create_network_interface: "
-                          "Invalid initialization method, it should be either "
-                          "static or dhcp")
-                raise exception.SDKInvalidInputFormat(msg=errmsg)
 
             try:
                 if OSA is None:
@@ -2321,6 +2456,46 @@ class SDKAPI(object):
                       userid)
             raise
         return guest_networks
+
+    @check_guest_exist()
+    def guest_configure_network_interface_ip(self, userid, os_version,
+                                       guest_network, pcif, active=False):
+        """Configure the IP settings of a Network Express (NETH) interface.
+
+        :param str userid: the user id of the guest
+        :param str os_version: the os version of the guest
+        :param dict guest_network: the network settings, same format as an
+               entry of guest_create_network_interface guest_networks
+        :param str pcif: PCI function ID of the NETH adapter, 1-8
+               hexadecimal digits
+        :param bool active: if False (the default), the configuration is only
+               punched to the guest reader and is applied the next time the
+               guest boots. If True, the configuration is applied right away
+               and the guest is REBOOTED (guest_reboot), which interrupts
+               every workload running on it.
+        :returns: the guest_network that was applied
+        :rtype: dict
+        """
+        # rhcos is rejected in networkops.zdirect_network_configuration
+        if not (isinstance(pcif, str) and
+                re.fullmatch(constants.NETH_PCIF_PATTERN, pcif)):
+            errmsg = ("API guest_configure_network_interface_ip: Invalid "
+                      "pcif, it should be 1-8 hexadecimal digits")
+            raise exception.SDKInvalidInputFormat(msg=errmsg)
+        self._validate_guest_network(
+            guest_network,
+            api_name='guest_configure_network_interface_ip',
+            require_ip=True)
+        try:
+            self._networkops.zdirect_network_configuration(userid, os_version,
+                                                           pcif,
+                                                           guest_network,
+                                                           active=active)
+        except exception.SDKBaseException:
+            LOG.error(('Failed to set network configuration file on VM %s') %
+                      userid)
+            raise
+        return guest_network
 
     def guests_get_nic_info(self, userid=None, nic_id=None, vswitch=None):
         """ Retrieve NIC information in the network database according to
