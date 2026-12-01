@@ -872,10 +872,64 @@ OPNCLOUD, and that <feilong_source> is a copy of the Feilong source.
        chccwdev -d 0.0.0200
        vmcp detach 0200
 
-Then capture the zLinux as described in the next section. As the image was
-never started, deploy it once before you use it, and check that its services
-started (``systemctl --failed``) and that the IUCV channel works
+Then capture the zLinux as described in
+`Capture the zLinux to Generate the Image`_. As the image was never started,
+deploy it once before you use it, and check that its services started
+(``systemctl --failed``) and that the IUCV channel works
 (``/opt/zthin/bin/IUCV/iucvclnt <userid> date``).
+
+Starting from a SLES Disk Image Built with KIWI
+...............................................
+
+For SLES 15 SP7 and SLES 16, SUSE provides ready-made disk images for ECKD
+disks, built with KIWI, for example
+SLES-16.1-Minimal-Image.s390x-dasd-Cloud-GM2.raw.xz. The "Cloud" variant
+includes cloud-init. Instead of installing the zLinux, you can write such an
+image to its root disk and prepare it offline. The image has two partitions:
+/boot/zipl, then the root file system.
+
+Use a userid with a 0100 ECKD minidisk at least as large as the image, that
+stays logged off: it is never started. Replace step 1 above by:
+
+1. Link the disk, format it, and write the image to it:
+
+   .. code-block:: text
+
+       vmcp link <zLinux_userid> 0100 0200 MR
+       chccwdev -e 0.0.0200
+       lsdasd 0.0.0200
+       dasdfmt -y -b 4096 -d cdl /dev/<dasdX>
+       xz -dc <image>.raw.xz | dd of=/dev/<dasdX> bs=1M iflag=fullblock oflag=direct
+       partprobe /dev/<dasdX>
+
+2. The volume table of contents (VTOC) of the image describes a disk of the
+   size of the image. With SLES 15 SP7, the root partition is then not
+   extended at first boot. Write the VTOC again for this disk, with the same
+   partitions: display them, and note the start and end tracks of the two
+   partitions:
+
+   .. code-block:: text
+
+       fdasd -p /dev/<dasdX>
+       printf '[<start1>,<end1>]\n[<start2>,<end2>]\n' > vtoc.conf
+       fdasd -s -c vtoc.conf /dev/<dasdX>
+       partprobe /dev/<dasdX>
+
+3. Mount the root partition, the second one:
+
+   .. code-block:: text
+
+       mount /dev/<dasdX>2 /mnt
+       for d in dev proc sys; do mount --bind /$d /mnt/$d; done
+
+Then continue with step 2 above. In step 3, use the zvmguestconfigure.service
+file for wicked on SLES 15 and the original one on SLES 16. In step 7, also
+remove the first boot wizard: otherwise the deployed VM displays it on its
+console and waits for an answer:
+
+.. code-block:: text
+
+    rm -f /mnt/var/lib/YaST2/reconfig_system
 
 Capture the zLinux to Generate the Image
 ========================================
