@@ -149,6 +149,66 @@ static const int backendSemaphoreReleaseN = sizeof(backendSemaphoreRelease) / si
 pthread_mutex_t mutex;
 pthread_cond_t thread_initialized_cv;
 
+/*
+ * Set by smcli Event_Subscribe so that the state of the SMAPI subscription is
+ * reported on stdout as "STATUS <state>" lines.  Other callers leave it 0.
+ */
+volatile int vmbkendStatusToStdout = 0;
+
+/* Set when the event backend can not work.  smcli Event_Subscribe exits. */
+volatile int vmbkendFatal = 0;
+
+/* Only written by the iucv thread */
+static int vmbkendSubscribed = 0;
+
+/*
+ * Report a change of the SMAPI Event_Subscribe state on stdout, for the
+ * sdkserver: STATUS SUBSCRIBED or STATUS UNSUBSCRIBED.  Nothing is printed
+ * when the state did not change.
+ */
+void vmbkendSetSubscribed(int subscribed) {
+    subscribed = subscribed ? 1 : 0;
+    if (subscribed == vmbkendSubscribed) {
+        return;
+    }
+    vmbkendSubscribed = subscribed;
+    if (vmbkendStatusToStdout) {
+        printf("STATUS %s\n", subscribed ? "SUBSCRIBED" : "UNSUBSCRIBED");
+        fflush(stdout);
+    }
+}
+
+/* A logon/logoff event could not be handed over to the IPC queue. */
+void vmbkendReportEventLost(void) {
+    if (vmbkendStatusToStdout) {
+        printf("STATUS EVENT_LOST\n");
+        fflush(stdout);
+    }
+}
+
+/*
+ * The event backend can not work any more.  Remember it and wake up the
+ * reader of the logon/logoff queue (smcli Event_Subscribe) with a message of
+ * type MSGTYPE_FATAL.  The flag is set before the message is sent, so the
+ * reader finds it even when it discards the message.
+ */
+void vmbkendReportFatal(struct _vmApiInternalContext* vmapiContextP, const char *reason) {
+    char line[LINESIZE];
+    log_message_buf fatalBuf;
+    int msqid;
+
+    vmbkendFatal = 1;
+    snprintf(line, sizeof(line), "vmbkend: event backend failed: %s", reason);
+    logLine(vmapiContextP, 'E', line);
+
+    msqid = msgget(MSGKEY, IPC_CREAT | 0666);
+    if (msqid >= 0) {
+        memset(&fatalBuf, 0, sizeof(fatalBuf));
+        fatalBuf.mType = MSGTYPE_FATAL;
+        (void) msgsnd(msqid, &fatalBuf, sizeof(log_message_struct), IPC_NOWAIT);
+    }
+}
+
 typedef struct vmbkendMain_tdata {
     int thread_no;
     struct in_addr Addrs;
@@ -1218,12 +1278,21 @@ int vmbkendCheck(struct _vmApiInternalContext* vmapiContextP) {
     rc = 0;
     pthread_t thread;
     pthread_attr_t attr;
+    // The semaphore set must exist before we can inspect the backend semaphore.
+    // Callers such as smcli Event_Subscribe reach here without any prior SMAPI call.
+    if (1 != vmapiContextP->contextCreatedFlag) {
+        rc = initializeThreadSemaphores(vmapiContextP, "", 1);
+        if (rc) {
+            return rc;
+        }
+    }
+
     // Check if backend already running and return in this case
     backendSemaphoreValue = semctl(vmapiContextP->semId, BackendSemaphoreIndex, GETVAL, 0);
 
     if (1 != backendSemaphoreValue) {
         vmapiContextP->checkBackendFlag = 1;  // Mark the backend as running
-        return rc;  // Backend running
+        return VMBKEND_ALREADY_RUNNING;  // Backend runs in another process
     }
 
     // If vmbkend daemon not started, start it
@@ -1233,7 +1302,15 @@ int vmbkendCheck(struct _vmApiInternalContext* vmapiContextP) {
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
     pthread_mutex_lock(&mutex);
     rc = pthread_create(&thread, &attr, vmbkendMain, (void *) vmapiContextP);
+    if (rc != 0) {
+        pthread_mutex_unlock(&mutex);
+        return rc;
+    }
     pthread_cond_wait(&thread_initialized_cv, &mutex);
+    pthread_mutex_unlock(&mutex);
+    if (vmbkendFatal) {
+        return -1;  // The backend gave up while starting
+    }
     return 0;
 }
 
@@ -1471,6 +1548,9 @@ void *vmbkendMain(void *data) {
                 smMemoryGroupTerminate(vmapiContextP);
                 vmapiContextP->memContext = saveMemoryGroup;
                 close(serverSock);
+                vmbkendFatal = 1;
+                pthread_cond_signal(&thread_initialized_cv);
+                pthread_mutex_unlock(&mutex);
                 pthread_exit(NULL);
             }
             smMemoryGroupFreeAll(vmapiContextP);
@@ -1512,6 +1592,9 @@ void *vmbkendMain(void *data) {
             smMemoryGroupTerminate(vmapiContextP);
             vmapiContextP->memContext = saveMemoryGroup;
             close(serverSock);
+            vmbkendFatal = 1;
+            pthread_cond_signal(&thread_initialized_cv);
+            pthread_mutex_unlock(&mutex);
             pthread_exit(NULL);
         }
     } else if (0 != rc) {
@@ -1519,6 +1602,9 @@ void *vmbkendMain(void *data) {
         smMemoryGroupTerminate(vmapiContextP);
         vmapiContextP->memContext = saveMemoryGroup;
         close(serverSock);
+        vmbkendFatal = 1;
+        pthread_cond_signal(&thread_initialized_cv);
+        pthread_mutex_unlock(&mutex);
         pthread_exit(NULL);
     }
 
@@ -1530,13 +1616,42 @@ void *vmbkendMain(void *data) {
         // We can still process other events if we get a message get error so
         // we don't need to leave the routine until all events have been processed.
     }
+    // Create msqId for logon/logoff indication (read by smcli Event_Subscribe).
+    // Uses the same default permissions (0666) as the iucv thread's msgget.
+    if ((msqid = msgget(MSGKEY, IPC_CREAT | 0666)) < 0) {
+        snprintf(line, sizeof(line), "msgget for logon/logoff error, key: %d, errno: %d text: %s", MSGKEY, errno, strerror(errno));
+        logLine(vmapiContextP, 'E', line);
+    } else {
+        snprintf(line, sizeof(line), "msgget for logon/logoff ok, key: %d msqid: %d", MSGKEY, msqid);
+        logLine(vmapiContextP, 'I', line);
+    }
     smMemoryGroupFreeAll(vmapiContextP);
     smMemoryGroupTerminate(vmapiContextP);
     vmapiContextP->memContext = saveMemoryGroup;
 
-    // Wait for and handle incoming requests from the directory manager
+    // Signal the caller (vmbkendCheck) that queues are ready, then release
+    // the mutex.
     pthread_cond_signal(&thread_initialized_cv);
     pthread_mutex_unlock(&mutex);
+
+    // Launch the IUCV thread that calls Event_Subscribe against SMAPI and
+    // populates the IPC queues.
+    {
+        pthread_t iucvThread;
+        pthread_attr_t iucvAttr;
+        pthread_attr_init(&iucvAttr);
+        pthread_attr_setdetachstate(&iucvAttr, PTHREAD_CREATE_DETACHED);
+        rc = pthread_create(&iucvThread, &iucvAttr, vmbkendMain_iucv, (void *) vmapiContextP);
+        if (rc != 0) {
+            snprintf(line, sizeof(line), "failed to create iucv thread, rc=%d", rc);
+            vmbkendReportFatal(vmapiContextP, line);
+        } else {
+            logLine(vmapiContextP, 'I', "vmbkendMain: iucv thread started");
+        }
+        pthread_attr_destroy(&iucvAttr);
+    }
+
+    // Wait for and handle incoming requests from the directory manager
     for (;;) {
         time(&ltime);
 
@@ -2118,9 +2233,6 @@ void  *vmbkendMain_iucv(void *context) {
     int msqid, dirChng_msqid, ssi_msqid, rel_msqid;
     int msgflg = IPC_CREAT | 0666;
     char line[LINESIZE + LINESIZE];
-    char path[BUFLEN + 1];
-    char cachePath[BUFLEN + 1];
-    struct sembuf operations[1];
     time_t ltime;
     smMemoryGroupContext localMemoryGroup;
     smMemoryGroupContext * saveMemoryGroup;
@@ -2128,8 +2240,9 @@ void  *vmbkendMain_iucv(void *context) {
     vmApiInternalContext vmapiContext;
     smMemoryGroupContext memContext;
     extern struct _smTrace externSmapiTraceFlags;
-    pthread_mutex_lock(&mutex);
-
+    /* vmbkendMain_iucv is spawned by vmbkendMain after it has already
+     * released the mutex and signalled thread_initialized_cv.  Skip the
+     * mutex/semaphore/condvar dance that was designed for standalone startup. */
     memset(&vmapiContext, 0, sizeof(*(&vmapiContext)));
     memset(&memContext, 0, sizeof(*(&memContext)));
     (&vmapiContext)->memContext = &memContext;
@@ -2159,33 +2272,11 @@ void  *vmbkendMain_iucv(void *context) {
     /* Indicate this is the backend */
     vmapiContextP->isBackend = 1;
 
-    /* Obtain the backend semaphore to before manipulating context related stuff */
-    operations[0].sem_num = BackendSemaphoreIndex;
-    operations[0].sem_op = -1;
-    operations[0].sem_flg = SEM_UNDO;
-    rc = semop(vmapiContextP->semId, operations,
-            sizeof(operations) / sizeof(operations[0]));
-    if (rc < 0) {
-        TRACE_START(vmapiContextP, TRACEAREA_BACKGROUND_DIRECTORY_NOTIFICATION_THREAD, TRACELEVEL_DETAILS);
-        sprintf(line, "vmbkendMain_iucv: semop (decrement) failed, errno=%d text: %s", errno, strerror(errno));
-        TRACE_END_DEBUG(vmapiContextP, line);
-    }
-
     /* OK ready to go */
     time(&ltime);
     TRACE_START(vmapiContextP, TRACEAREA_BACKGROUND_DIRECTORY_NOTIFICATION_THREAD, TRACELEVEL_DETAILS);
         sprintf(line, "vmbkendMain_iucv: Entry to --> at %s", ctime(&ltime));
         TRACE_END_DEBUG(vmapiContextP, line);
-
-    /* Build path to the cache directory */
-    memset(path, 0, sizeof(cachePath));
-    vmbkendGetCachePath(vmapiContextP, cachePath);
-
-    /* Call routine to remove the cache */
-    vmbkendRemoveEntireCache(vmapiContextP, cachePath);
-
-    pthread_cond_signal(&thread_initialized_cv);
-    pthread_mutex_unlock(&mutex);
 
     /* Periodically check at least while there is at least one indication subscriber */
     for (;;) {
@@ -2252,6 +2343,8 @@ void  *vmbkendMain_iucv(void *context) {
             smMemoryGroupInitialize(vmapiContextP);
 
             smrc = vmbkendMain_Event_Subscribe(&vmapiContext);
+            // The subscription is over, whatever the reason was.
+            vmbkendSetSubscribed(0);
 
             smMemoryGroupFreeAll(vmapiContextP);
             smMemoryGroupTerminate(vmapiContextP);
@@ -2274,6 +2367,9 @@ void  *vmbkendMain_iucv(void *context) {
             smrc = 0;
         }
     }
+
+    // The loop only ends when a message queue can not be obtained.
+    vmbkendReportFatal(vmapiContextP, "message queue not available");
 
     saveMemoryGroup = vmapiContextP->memContext;
     vmapiContextP->memContext = &localMemoryGroup;
@@ -2513,6 +2609,10 @@ int vmbkendMain_Event_Subscribe(struct _vmApiInternalContext* vmapiContextP) {
     TRACE_START(vmapiContextP, TRACEAREA_BACKGROUND_DIRECTORY_NOTIFICATION_THREAD, TRACELEVEL_DETAILS);
     sprintf(line, "Event_Subscribe receive of Request Id succeeded %u \n", requestId);
     TRACE_END_DEBUG(vmapiContextP, line);
+
+    // SMAPI accepted the request.  If it rejects it afterwards, the
+    // caller reports the subscription as lost.
+    vmbkendSetSubscribed(1);
 
     // Loop reading and processing notifications on the established socket.
     // Each notification begins with a length of the output.
@@ -3081,6 +3181,7 @@ int vmbkendMain_setSmapiSubscribeEventData(struct _vmApiInternalContext* vmapiCo
                         TRACE_END_DEBUG(vmapiContextP, line);
                         // We can still process other events if we get a message get error so
                         // we don't need to leave the routine until all events have been processed.
+                        vmbkendReportEventLost();
                     } else {
                         strcpy(logStruct.userid, userid);
                         logStruct.eventType = eventType;
@@ -3094,6 +3195,7 @@ int vmbkendMain_setSmapiSubscribeEventData(struct _vmApiInternalContext* vmapiCo
                             TRACE_END_DEBUG(vmapiContextP, line);
                             // We can still process other events if we get a message send error so
                             // we don't need to leave the routine until all events have been processed.
+                            vmbkendReportEventLost();
                         } else {
                             TRACE_START(vmapiContextP, TRACEAREA_BACKGROUND_DIRECTORY_NOTIFICATION_THREAD, TRACELEVEL_DETAILS);
                             sprintf(line, "msgsnd for logon/off, queue:%d, userid: %s, eventType: %d, buflen: %d\n", msqid,

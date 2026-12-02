@@ -1950,6 +1950,80 @@ Get the list of PCI functions (PCIFs) on the host, queried with the
 .. literalinclude:: ../../zvmsdk/tests/fvt/api_templates/test_host_pcif_list.tpl
    :language: javascript
 
+Get host events
+---------------
+
+**GET /host/events**
+
+Get the z/VM guest logon and logoff events of the host. The events are
+collected by the sdkserver, so a consumer does not have to poll the power
+state of every guest. With ``timeout`` the request is a long poll: it
+returns as soon as an event is available.
+
+Call it first without ``since`` to get ``last_seq``, then call it again with
+the ``last_seq`` of the previous response.
+
+.. note::
+
+   * Only guest logon (power on) and logoff (power off) events are provided.
+   * Events are kept in memory only. ``missed`` is true when events may have
+     been lost, the caller must then resynchronize, for example by querying
+     the power state of its guests, and continue with the returned
+     ``last_seq``. ``missed`` is true:
+
+     * after an sdkserver restart;
+     * when the caller falls behind the buffer;
+     * after a restart of the event collection process (``smcli``) by the
+       sdkserver;
+     * after the z/VM (SMAPI) event subscription was lost and established
+       again;
+     * when an event could not be queued by the event collection process.
+
+   * ``active`` is true only while the event subscription to z/VM is
+     established. If it is false, events are not being collected and the
+     caller must fall back to querying the power state. The sdkserver retries
+     in the background, ``active`` becomes true again and ``missed`` is true
+     in the next response.
+   * The sdkserver starts the event collection when it starts. Right after the
+     start, ``active`` can still be false for a few seconds until the
+     subscription is established, the caller should then ask again.
+   * While ``active`` is false, a request with ``timeout`` still waits for
+     its timeout (or for ``missed`` to become true), so a client which loops
+     on long polls does not overload the server. A client which does not use
+     ``timeout`` should wait a few seconds between two requests.
+   * Each request with ``timeout`` occupies one sdkserver worker thread
+     (``max_worker_count``) and one web server thread for up to 30 seconds.
+     Use one long polling consumer per client and size the web server
+     threads accordingly, see :ref:`Configure Apache`.
+   * Only one consumer of ``smcli Event_Subscribe`` is supported per Feilong
+     VM: the sdkserver. Do not run ``smcli Event_Subscribe`` by hand and do
+     not call ``host_get_events`` of the Python API from another process than
+     the sdkserver, this is not prevented by a lock.
+   * The way the sdkserver collects the events (the ``smcli Event_Subscribe``
+     command) is internal and not stable. It is not part of this API.
+
+* Request:
+
+.. restapi_parameters:: parameters.yaml
+
+  - since: events_since
+  - timeout: events_timeout
+
+* Response code:
+
+  HTTP status code 200 on success.
+
+* Response contents:
+
+.. restapi_parameters:: parameters.yaml
+
+  - output: host_events
+
+* Response sample:
+
+.. literalinclude:: ../../zvmsdk/tests/fvt/api_templates/test_host_events.tpl
+   :language: javascript
+
 Image(s)
 ========
 

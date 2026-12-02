@@ -235,6 +235,14 @@ your system and requirements.
 
 .. _Apache Timeout: https://httpd.apache.org/docs/2.4/mod/core.html#timeout
 
+.. note::
+    A long poll of ``GET /host/events`` (parameter ``timeout``, up to 30 seconds) keeps
+    one WSGI thread and one sdkserver worker thread (``max_worker_count``) busy
+    until it returns. With ``WSGIDaemonProcess ... processes=2 threads=5`` (10 threads),
+    ten concurrent long polls block every other REST call. Use one long polling
+    consumer per client, and configure the number of threads (and ``max_worker_count``)
+    for the number of consumers plus the other expected requests.
+
 Under this sample's configuration settings, the httpd server will listen on port 8080
 and any incoming request on it will be redirected to zvmsdk wsgi which is listening
 at port 35000
