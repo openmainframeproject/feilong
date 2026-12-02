@@ -66,7 +66,7 @@ subs = {
     '<<<SimpleCfgFile>>>': '/install/zvm/POC/testImages/cfgdrive.tgz',
                                         # Simple tar file for the config drive
     '<<<simpleImage>>>': '/install/zvm/POC/testImages/' +
-        'rhel67eckd_small_1100cyl.img',    # Small image file
+        'rhel89eckd_small_1100cyl.img',    # Small image file
     '<<<unpackScript>>>': '/opt/zthin/bin/unpackdiskimage',
                                         # Location of unpackdiskimage
     '<<<longString>>>': longstring,

@@ -17,16 +17,19 @@ These are the requirements for an image to be captured and deployed by Feilong:
 
 1. The supported Linux distributions are:
 
-- RHEL 6.x
 - RHEL 7.x
-- RHEL 8.1
-- SLES 11.x
+- RHEL 8.x
+- RHEL 9.x
+- RHEL 10.x
 - SLES 12.x
-- SELS 15
-- Ubuntu 16.04
+- SLES 15.x
+- SLES 16.x
 - Ubuntu 20.04
+- Ubuntu 22.04
+- Ubuntu 24.04
+- Ubuntu 26.04
 
-Where x is the zLinux's minor release number
+where x is the zLinux's minor release number.
 
 **Note**: FBA as root disk type is not supported for RHEL 8.1
 
@@ -62,7 +65,11 @@ sdkserver to make the changes take effect.
      option under zvm section in /etc/zvmsdk/zvmsdk.conf. The recommendation vdev of root
      disk is 0100, this is also the default value.
 
-  d. The root disk should have a single partition
+  d. The root disk should have a single partition. An ECKD root disk may
+     also have a /boot/zipl partition before the root partition, as the SLES
+     images built with KIWI do: the root file system must then be on the last
+     partition, which Feilong extends when the image is deployed to a larger
+     disk. On an FBA root disk, Feilong only extends a single partition
 
   e. Feilong only support deploy an image to a disk larger or equal than
      the source image's root disk size , otherwise, it would result in loss of data.
@@ -79,16 +86,19 @@ Install Linux on z Systems(zLinux) in a Virtual Machine
 -------------------------------------------------------
 
 1. Prepare a Linux on z Systems virtual server in the z/VM system. You will
-   have to make adjustments to the procedures that are documented in the below cook 
+   have to make adjustments to the procedures that are documented in the below cook
    book in order to keep the resulting virtual server within the bounds of the above
    image requirements.
 
-- For RHEL6.4 and SLES 11 SP3 installation, see http://www.vm.ibm.com/pubs/redbooks/sg248147/files/24814700.pdf
-- For RHEL 7 installation, see http://www.redbooks.ibm.com/abstracts/sg248303.html?Open
-- For SLES 12 installation, see http://www.redbooks.ibm.com/abstracts/sg248890.html?Open
-- For Ubuntu 16.04 installation, see http://www.redbooks.ibm.com/redbooks/pdfs/sg248354.pdf
+- For RHEL 8.2 installation, see http://www.redbooks.ibm.com/abstracts/sg248303.html
+- For SLES 12 installation, see http://www.redbooks.ibm.com/abstracts/sg248890.html
+- For Ubuntu installation, see http://www.redbooks.ibm.com/abstracts/sg248354.html
 
-2. Install the mkisofs and openssl modules on it.
+2. Install the mkisofs and openssl modules on it, as well as the s390 tools
+   used by zvmguestconfigure and Feilong (``vmur``, ``chccwdev``, ``chzdev``):
+   the s390utils-base and s390utils-core packages on RHEL, the s390-tools
+   package on SLES and Ubuntu. Minimal installations of RHEL 10 and its
+   rebuilds do not include s390utils-base.
 
 3. Make sure SELinux is disabled and the SSH connection (default port number is 22)
    can pass the firewall.
@@ -96,7 +106,7 @@ Install Linux on z Systems(zLinux) in a Virtual Machine
 4. Set UseDNS no in /etc/ssh/sshd_config file in order to improve the inventory
    collection efficiency.
 
-5. For Ubuntu 16.04, you must enable root ssh access. By default, root ssh access
+5. For Ubuntu, you must enable root ssh access. By default, root ssh access
    is not enabled.
 
 Installation and Configuration of IUCV service in zLinux
@@ -121,25 +131,25 @@ steps to install and configure IUCV service.
    .. code-block:: text
 
        cd /root/IUCV
-       ./iucvserverdaemoninstaller.sh -a <auth_userid>
+       bash iucvserverdaemoninstaller.sh -a <auth_userid>
 
    Where: auth_userid is the userid of the BYOL that can talk to zLinux via
    IUCV channel, case insensitive, for example:
 
    .. code-block:: text
 
-       ./iucvserverdaemoninstaller.sh -a OPNCLOUD
+       bash iucvserverdaemoninstaller.sh -a OPNCLOUD
        Setting the authorized client userid to be: OPNCLOUD
        IUCV server daemon is configured and started successfully
 
-   you may get the detail usage of iucvserverdaemoninstaller.sh by command:
+   You may get the detailed usage of iucvserverdaemoninstaller.sh by command:
 
    .. code-block:: text
 
-       ./iucvserverdaemoninstaller.sh -h
+       bash iucvserverdaemoninstaller.sh -h
 
-3. Logon your BYOL, run a simple command to check the if the iucv 
-   channel is set up correctly by commands:
+3. Logon your BYOL, run a simple command to check if the iucv
+   channel is set up correctly by command:
 
    .. code-block:: text
 
@@ -150,12 +160,36 @@ steps to install and configure IUCV service.
 If above commands execute successfully, you may continue to next steps.
 Otherwise, stop here and re-check the configuration.
 
+**NOTE**: /opt/zthin/bin/IUCV/iucvserv is dynamically linked: it needs a C
+library at least as recent as the one of the system where it was built. Check
+the versions it requires on the BYOL, and the version of the zLinux:
+
+.. code-block:: text
+
+    objdump -T /opt/zthin/bin/IUCV/iucvserv | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+    ldd --version | head -1
+
+If the zLinux has an older C library, for example RHEL 8 (glibc 2.28), SLES 12
+(glibc 2.22) or Ubuntu 20.04 (glibc 2.31) with a BYOL whose iucvserv requires
+glibc 2.34, the IUCV server daemon does not start, and the command of step 3
+fails with "ERROR connecting socket: Connection refused". Build then a
+statically linked iucvserv on the BYOL, and copy it over the iucvserv of the
+IUCV directory before step 2. The build needs gcc and the static C library
+(glibc-devel-static on SLES, glibc-static on RHEL, libc6-dev on Ubuntu):
+
+.. code-block:: text
+
+    gcc -static -s -I <feilong_source>/zthin-parts/zthin/include/IUCV \
+        -o iucvserv <feilong_source>/zthin-parts/zthin/src/IUCV/iucvserver.c
+
+Where: <feilong_source> is a copy of the Feilong source.
+
 
 Configuration of cloud-init in zLinux
 -------------------------------------
 To do useful work with the user data, the zLinux image must be configured to
 run a service that retrieves the user data passed from the Feilong
-and then takes some actions based on the contents of that data. This task can 
+and then takes some actions based on the contents of that data. This task can
 be done by cloud-init.
 
 For zLinux images that deployed by Feilong, zvmguestconfigure must
@@ -191,69 +225,8 @@ down or the virtual machine is logged off. The changes to zLinux are implemented
 using zvmguestconfigure that is run when Linux is booted the next time. The steps
 of how to install zvmguestconfigure is described in subsequent sections.
 
-Configuration of zvmguestconfigure on RHEL6.x and SLES11.x
-..........................................................
-
-Perform the following steps:
-
-1. Log on your BYOL, and copy the zvmguestconfigure script that is located at
-   <zvmsdk_path>/python-zvm-sdk/tools/share/zvmguestconfigure to your
-   zLinux, where zvmsdk_path can be found at section z/VM SDK install
-
-2. Logon on your zLinux, change the script to specify the authorizedSenders in 
-   zvmguestconfigure file. It is recommended that this be set to a list of user IDs
-   which are allowed to transmit changes to the machine. At a minimum, this list
-   should include the userid of BYOL, which is usually OPNCLOUD. (It can be set
-   to '*', which indicates any virtual machine on the same LPAR may
-   send configuration requests to it)
-
-3. zvmguestconfigure is configured to run with run level 2, 3 and 5. It is not
-   configured to run as part of custom run level 4. If that run level is going to
-   be used, then the # Default-Start: line at the beginning of the file should be
-   updated to specify run level 4 in addition to the current run levels.
-
-4. Copy the zvmguestconfigure file to /etc/init.d and make it executable
-
-5. Add the zvmguestconfigure as a service by issuing:
-
-   .. code-block:: text
-
-       chkconfig --add zvmguestconfigure
-
-6. Activate the script by issuing:
-
-   .. code-block:: text
-
-       chkconfig zvmguestconfigure on
-
-   If you wish to run with custom run level 4, then add 4 to the list of levels:
-
-   .. code-block:: text
-
-       chkconfig --level 2345 zvmguestconfigure on
-
-7. Verify that you installed the correct version of zvmguestconfigure on the
-   target machine. Do this by issuing the following service command:
-
-   .. code-block:: text
-
-       service zvmguestconfigure version
-       zvmguestconfigure version: 1.0
-
-8. Verify that zvmguestconfigure on the target machine is configured to handle
-   requests from the server specified at step 2. Do this by issuing the following
-   service command:
-
-   .. code-block:: text
-
-       service zvmguestconfigure status
-       zvmguestconfigure is enabled to accept configuration reader files from: OPNCLOUD
-
-   If zvmguestconfigure is not enabled to accept configuration reader files then verify
-   that you followed Step 2.
-
-Configuration of zvmguestconfigure on RHEL 7.x and SLES 12.x
-............................................................
+Configuration of zvmguestconfigure on RHEL and SLES
+...................................................
 
 Perform the following steps:
 
@@ -261,7 +234,7 @@ Perform the following steps:
    script that are located at <zvmsdk_path>/python-zvm-sdk/tools/share/ folder
    to your zLinux, where zvmsdk_path can be found at the section z/VM SDK install.
 
-2. Logon on your zLinux, change the script to specify the authorizedSenders in 
+2. Logon on your zLinux, change the script to specify the authorizedSenders in
    zvmguestconfigure file. It is recommended that this be set to a list of user IDs
    which are allowed to transmit changes to the machine. At a minimum, this list
    should include the userid of BYOL, which is usually OPNCLOUD. (It can be set
@@ -271,10 +244,11 @@ Perform the following steps:
 
 4. Install the zvmguestconfigure.service in the target zLinux:
 
-- If the target Linux machine is RHEL7.x, copy the zvmguestconfigureconf4z.service file to: /lib/systemd/system
+- If the target Linux machine is RHEL, copy the zvmguestconfigure.service file to: /lib/systemd/system
 
-- If the target Linux machine is SLES12.x and SLES15, copy the zvmguestconfigure.service file to: /usr/lib/systemd/system
-  and it is recommended that you change the NetworkManager.service to be wicked.service in the zvmguestconfigure.service
+- If the target Linux machine is SLES, copy the zvmguestconfigure.service file to: /usr/lib/systemd/system.
+  On SLES 12 and SLES 15, which use wicked, it is recommended that you change NetworkManager.service
+  to wicked.service in zvmguestconfigure.service. SLES 16 uses NetworkManager: keep the file as it is.
 
 5. Enable the zvmguestconfigure service by issuing:
 
@@ -288,14 +262,14 @@ Perform the following steps:
 
        systemctl start zvmguestconfigure.service
 
-Configuration of zvmguestconfigure on Ubuntu 16.04 and Ubuntu 20.04
-...................................................................
+Configuration of zvmguestconfigure on Ubuntu
+............................................
 
 1. Logon your BYOL, and copy the zvmguestconfigure and zvmguestconfigure.service
-   script that are located at <zvmsdk_path>/python-zvm-sdk/tools/share/zvmguestconfigure 
+   script that are located at <zvmsdk_path>/python-zvm-sdk/tools/share/zvmguestconfigure
    to your zLinux, where zvmsdk_path can be found at the section z/VM SDK install
 
-2. Logon your zLinux, change the script to specify the authorizedSenders in 
+2. Logon your zLinux, change the script to specify the authorizedSenders in
    zvmguestconfigure file. It is recommended that this be set to a list of user IDs
    which are allowed to transmit changes to the machine. At a minimum, this list
    should include the userid of BYOL. (It can be set to '*', which indicates any
@@ -305,7 +279,7 @@ Configuration of zvmguestconfigure on Ubuntu 16.04 and Ubuntu 20.04
    it executable.
 
 4. Install the zvmguestconfigure.service in the target Ubuntu machine, tailor the
-   zvmguestconfigure.service file for an Ubuntu 16.04 image by modifying the file 
+   zvmguestconfigure.service file for an Ubuntu image by modifying the file
    contents as follows:
 
    .. code-block:: text
@@ -322,8 +296,8 @@ Configuration of zvmguestconfigure on Ubuntu 16.04 and Ubuntu 20.04
        [Install]
        WantedBy=multi-user.target
 
-   After that, copy the zvmguestconfigure.service file to /lib/systemd/system. If the 
-   target Linux machine is Ubuntu 20.04, copy the zvmguestconfigure.service.ubuntu file 
+   After that, copy the zvmguestconfigure.service file to /lib/systemd/system. If the
+   target Linux machine is Ubuntu 20.04, copy the zvmguestconfigure.service.ubuntu file
    to: /lib/systemd/system, and rename to zvmguestconfigure.service.
 
 5. Enable the zvmguestconfigure service by issuing:
@@ -357,262 +331,27 @@ cloud-init is installed correctly.
     cloud-init init --local
 
 Installation and configuration of cloud-init differs among different Linux
-distributions, and cloud-init source code may change. This section provides 
+distributions, and cloud-init source code may change. This section provides
 general information, but you may have to tailor cloud-init to meet the needs
 of your Linux distribution. You can find a community-maintained list of
 dependencies at http://ibm.biz/cloudinitLoZ.
 
-The z/VM OpenStack support has been tested with cloud-init 0.7.4 and 0.7.5 for
-RHEL6.x and SLES11.x, 0.7.6 for RHEL7.x and SLES12.x, and 18.4 for SLES15, and 
-18.5 for RHEL8.1, and 0.7.8 for Ubuntu 16.04.
+The z/VM OpenStack support has been tested with:
+- cloud-init 0.7.6 for RHEL 7.x and SLES 12.x
+- cloud-init 18.4 for SLES 15
+- cloud-init 18.5 for RHEL 8.1
+- cloud-init 20.1 for Ubuntu 20.04.
 
 If you are using a different version of cloud-init, you should change your
-specification of the indicated commands accordingly.During cloud-init
+specification of the indicated commands accordingly. During cloud-init
 installation, some dependency packages may be required. You can use yum/zypper
 and python setuptools to easily resolve these dependencies.
 See https://pypi.python.org/pypi/setuptools for more information.
 
-Installation and Configuration of cloud-init on RHEL 6.x
-........................................................
+Installation and Configuration of cloud-init on RHEL 7 and SLES 12
+..................................................................
 
-1. Download the cloud-init tar file from Init scripts for use on cloud images
-   https://launchpad.net/cloud-init/+download
-
-2. Using the file cloud-init-0.7.5 as an example,
-   untar this file by issuing the following command:
-
-   .. code-block:: text
-
-       tar -zxvf cloud-init-0.7.5.tar.gz
-
-3. Issue the following to install cloud-init:
-
-   .. code-block:: text
-
-       cd ./cloud-init-0.7.5
-       python setup.py build
-       python setup.py install
-       cp ./sysvinit/redhat/* /etc/init.d
-
-4. Update /etc/init.d/cloud-init-local to ensure that it starts after the
-   zvmguestconfigure and sshd services. On RHEL 6, change the # Required-Start
-   line in the ### BEGIN INIT INFO section from:
-
-   .. code-block:: text
-
-       ### BEGIN INIT INFO
-       # Provides: cloud-init-local
-       # Required-Start: $local_fs $remote_fs
-       # Should-Start: $time
-       # Required-Stop:
-
-   to:
-
-   .. code-block:: text
-
-        ### BEGIN INIT INFO
-        # Provides: cloud-init-local
-        # Required-Start: $local_fs $remote_fs zvmguestconfigure sshd
-        # Should-Start: $time
-        # Required-Stop:
-
-5. The default configuration file /etc/cloud/cloud.cfg is for ubuntu, not RHEL.
-   To tailor it for RHEL:
-
-  a. Replace distro:ubuntu with distro:rhel at around line 79.
-
-  b. Change the default user name, password and gecos as you wish, at around lines 82 to 84
-
-  c. Change the groups tag to remove user groups that are not available for this distribution.
-     After the change, the groups tag at around line 85 should appear similar to the following:
-     groups: [adm, audio, cdrom, dialout, floppy, video, dip]
-
-   For more information on how to configure cloud-init, please check the cloud-init documentation
-   http://cloudinit.readthedocs.org/.
-
-6. Cloud-init will try to add user syslog to group adm. This needs to be
-   changed. RHEL does not have a syslog user by default, so issue:
-
-   .. code-block:: text
-
-       useradd syslog
-
-7. Add the cloud-init related service with the following commands:
-
-   .. code-block:: text
-
-       chkconfig --add cloud-init-local
-       chkconfig --add cloud-init
-       chkconfig --add cloud-config
-       chkconfig --add cloud-final
-
-8. Then start them with the following sequence:
-
-   .. code-block:: text
-
-       chkconfig cloud-init-local on
-       chkconfig cloud-init on
-       chkconfig cloud-config on
-       chkconfig cloud-final on
-
-   You can issue ls -l /etc/rc5.d/ | grep -e xcat -e cloud to find the services.
-   (Make sure that zvmguestconfigure starts before any cloud-init service.)
-
-   .. code-block:: text
-
-       lrwxrwxrwx. 1 root root 22 Jun 13 04:39 S50xcatconfinit -> ../init.d/zvmguestconfigure
-       lrwxrwxrwx. 1 root root 26 Jun 13 04:39 S51cloud-init-local -> ../init.d/cloud-init-local
-       lrwxrwxrwx. 1 root root 20 Jun 13 04:39 S52cloud-init -> ../init.d/cloud-init
-       lrwxrwxrwx. 1 root root 22 Jun 13 04:39 S53cloud-config -> ../init.d/cloud-config
-       lrwxrwxrwx. 1 root root 21 Jun 13 04:39 S54cloud-final -> ../init.d/cloud-final
-
-9. To verify cloud-init configuration, issue: cloud-init init --local
-
-   .. code-block:: text
-
-       cloud-init init --local
-
-   Make sure that no errors occur. The following warning messages can be ignored:
-
-   /usr/lib/python2.6/site-packages/Cheetah-2.4.4-py2.6.egg/Cheetah/Compiler.py:1509: UserWarning:
-   You don’t have the C version of NameMapper installed! I’m disabling Cheetah’s useStackFrames
-   option as it is painfully slow with the Python version of NameMapper. You should get a copy
-   of Cheetah with the compiled C version of NameMapper. You don’t have the C version of NameMapper installed!
-
-10. Issue following command, if this file exists, or cloud-init will not work after reboot.
-
-    .. code-block:: text
-
-        rm -rf /var/lib/cloud 
-
-Installation and Configuration of cloud-init on SLES11.x
-........................................................
-
-1. Download the cloud-init tar file from https://launchpad.net/cloud-init/+download.
-
-2. Using the file cloud-init-0.7.5 as an example, untar this file by issuing
-   the following command:
-
-   .. code-block:: text
-
-       tar -zxvf cloud-init-0.7.5.tar.gz
-
-
-3. Issue the following commands to install cloud-init:
-
-   .. code-block:: text
-
-       cd ./cloud-init-0.7.5
-       python setup.py build
-       python setup.py install
-
-   **NOTE:**: After you issue the command tar -zxvf cloud-init-0.7.5.tar.gz,
-   the directory ./sysvinit/sles/ does not exist. So you have to copy the
-   cloud-init related services from ./sysvinit/redhat/* to /etc/init.d/:
-
-   .. code-block:: text
-
-       cp ./sysvinit/redhat/* /etc/init.d
-
-   You will find that four scripts, cloud-init-local, cloud-init, cloud-config,
-   and cloud-final are added to /etc/init.d/. Modify each of them by replacing
-   the variable:
-
-   .. code-block:: text
-
-       cloud_init="/usr/bin/cloud-init"
-
-   with:
-
-   .. code-block:: text
-
-       cloud_init="/usr/local/bin/cloud-init"
-
-4. Update /etc/init.d/cloud-init-local to ensure that it starts after the
-   zvmguestconfigure service. On SLES, change the # Required-Start line in the 
-   ### BEGIN INIT INFO section from:
-
-   .. code-block:: text
-
-       ### BEGIN INIT INFO
-       # Provides: cloud-init-local
-       # Required-Start: $local_fs $remote_fs
-       # Should-Start: $time
-       # Required-Stop:
-
-   to:
-
-   .. code-block:: text
-
-       ### BEGIN INIT INFO
-       # Provides: cloud-init-local
-       # Required-Start: $local_fs $remote_fs zvmguestconfigure
-       # Should-Start: $time
-       # Required-Stop:
-
-5. The default configuration file /etc/cloud/cloud.cfg is for ubuntu, not SLES. To tailor it for SLES:
-
-  a. Replace distro:ubuntu with distro:sles at around line 79.
-
-  b. Change the default user name, password and gecos as you wish, at around lines 82 to 84.
-
-  c. Change the groups at around line 85: groups: [adm, audio, cdrom, dialout, floppy, video, dip]
-
-  d. Cloud-init will try to add user syslog to group adm. This needs to be changed. For SLES, issue the following commands:
-
-     .. code-block:: text
-
-         useradd syslog
-         groupadd adm
-
-  For more information on changing these values, see the cloud-init documentation http://cloudinit.readthedocs.org/ 
-
-6. Start the cloud-init related services with the following commands, 
-   ignoring the error “insserv: Service network is missed in the runlevels 4
-   to use service cloud-init” if it occurs:
-
-   .. code-block:: text
-
-       insserv cloud-init-local
-       insserv cloud-init
-       insserv cloud-config
-       insserv cloud-final
-
-   At this point, you should find that the services in /etc/init.d/rcX.d appear as
-   you would expect (make sure that zvmguestconfigure starts before any cloud-init service):
-
-   .. code-block:: text
-
-       lrwxrwxrwx. 1 root root 22 Jun 13 04:39 S50xcatconfinit -> ../init.d/zvmguestconfigure
-       lrwxrwxrwx. 1 root root 26 Jun 13 04:39 S51cloud-init-local -> ../init.d/cloud-init-local
-       lrwxrwxrwx. 1 root root 20 Jun 13 04:39 S52cloud-init -> ../init.d/cloud-init
-       lrwxrwxrwx. 1 root root 22 Jun 13 04:39 S53cloud-config -> ../init.d/cloud-config
-       lrwxrwxrwx. 1 root root 21 Jun 13 04:39 S54cloud-final -> ../init.d/cloud-final
-
-7. To verify cloud-init configuration, issue:
-
-   .. code-block:: text
-
-       cloud-init init --local
-
-   Make sure that no errors occur. The following warning messages can be ignored:
-   /usr/lib/python2.6/site-packages/Cheetah-2.4.4-py2.6.egg/Cheetah/Compiler.py:1509:
-   UserWarning:
-   You don’t have the C version of NameMapper installed! I’m disabling Cheetah’s useStackFrames
-   option as it is painfully slow with the Python version of NameMapper. You should get a copy
-   of Cheetah with the compiled C version of NameMapper.
-   You don’t have the C version of NameMapper installed!
-
-8. Issue following command, if this file exists, or cloud-init will not work after reboot.
-
-   .. code-block:: text
-
-       rm -rf /var/lib/cloud 
-
-Installation and Configuration of cloud-init on RHEL 7.x and SLES 12.x
-......................................................................
-
-1. Download cloud-init0.7.6 from https://launchpad.net/cloud-init/+download.
+1. Download cloud-init (for example 0.7.6) from https://launchpad.net/cloud-init/+download.
 
 2. Untar it with this command:
 
@@ -640,7 +379,7 @@ Installation and Configuration of cloud-init on RHEL 7.x and SLES 12.x
        #
        # metadata_urls: [ ’blah.com’ ]
        #
-       # timeout: 5 # (defaults to 50 seconds) 
+       # timeout: 5 # (defaults to 50 seconds)
        #
        #     max_wait: 10 # (defaults to 120 seconds)
        datasource_list: [ ConfigDrive, None ]
@@ -689,7 +428,7 @@ Installation and Configuration of cloud-init on RHEL 7.x and SLES 12.x
      [Install]
      WantedBy=multi-user.target
 
-6. Manually create the cloud-init-tmpfiles.conf file: 
+6. Manually create the cloud-init-tmpfiles.conf file:
 
    .. code-block:: text
 
@@ -701,7 +440,7 @@ Installation and Configuration of cloud-init on RHEL 7.x and SLES 12.x
 
        echo "d /run/cloud-init 0700 root root - -" > /etc/tmpfiles.d/cloud-init-tmpfiles.conf
 
-7. Because RHEL does not have a syslog user by default, you have to add it manually: 
+7. Because RHEL does not have a syslog user by default, you have to add it manually:
 
    .. code-block:: text
 
@@ -771,7 +510,7 @@ Installation and Configuration of cloud-init on RHEL 7.x and SLES 12.x
        name: sles
        lock_passwd: false
        plain_text_passwd: ’sles’
-       gecos: sles12user
+       gecos: sles15user
        groups: users
        sudo: ["ALL=(ALL) NOPASSWD:ALL"]
        shell: /bin/bash
@@ -812,26 +551,26 @@ Installation and Configuration of cloud-init on RHEL 7.x and SLES 12.x
         systemctl status multipathd
 
 14. Remove the /var/lib/cloud directory (if it exists), so that cloud-init will
-    not run after a reboot: 
+    not run after a reboot:
 
     .. code-block:: text
 
         rm -rf /var/lib/cloud
 
-Installation and Configuration of cloud-init on RHEL8.1 and SLES15
-..................................................................
+Installation and Configuration of cloud-init on RHEL 8 and later, SLES 15, and SLES 16
+......................................................................................
 
-Enable the system repositories of the RHEL8.1 and SLES15 to ensure that they can install software via yum and zypper.
+Enable the system repositories of RHEL 8 and later, SLES 15, and SLES 16 to ensure that they can install software via dnf and zypper.
 
 1. Install cloud-init by the command:
 
-  a. For the RHEL8.1:
+  a. For RHEL:
 
      .. code-block:: text
 
-        yum install cloud-init 
+        dnf install cloud-init
 
-  b. For the SLES15:
+  b. For SLES:
 
      .. code-block:: text
 
@@ -839,7 +578,7 @@ Enable the system repositories of the RHEL8.1 and SLES15 to ensure that they can
 
 2. OpenStack on z/VM uses ConfigDrive as the data source during the
    installation process. You must add the following lines to the
-   default configuration file, /etc/cloud/cloud.cfg. Remember to disable network 
+   default configuration file, /etc/cloud/cloud.cfg. Remember to disable network
    configuration because network configuration is done by zvmguestconfigure.
 
    .. code-block:: text
@@ -850,7 +589,7 @@ Enable the system repositories of the RHEL8.1 and SLES15 to ensure that they can
        #
        # metadata_urls: [ ’blah.com’ ]
        #
-       # timeout: 5 # (defaults to 50 seconds) 
+       # timeout: 5 # (defaults to 50 seconds)
        #
        #     max_wait: 10 # (defaults to 120 seconds)
        datasource_list: [ ConfigDrive, None ]
@@ -866,7 +605,7 @@ Enable the system repositories of the RHEL8.1 and SLES15 to ensure that they can
 
    .. code-block:: text
 
-       disable_root: false 
+       disable_root: false
 
 4. Enable and start the cloud-init related services by issuing the following commands:
 
@@ -891,46 +630,33 @@ Enable the system repositories of the RHEL8.1 and SLES15 to ensure that they can
        systemctl status cloud-init-local.service
        systemctl status cloud-init.service
        systemctl status cloud-config.service
-       systemctl status cloud-final.service 
+       systemctl status cloud-final.service
 
 6. Remove the /var/lib/cloud directory (if it exists), so that cloud-init will
-    not run after a reboot: 
+    not run after a reboot:
 
    .. code-block:: text
 
        rm -rf /var/lib/cloud
 
-Installation and Configuration of cloud-init on Ubuntu 16.04 and Ubuntu 20.04
-.............................................................................
+Installation and Configuration of cloud-init on Ubuntu
+......................................................
 
-For Ubuntu 16.04, cloud-init0.7.8 or higher is required. The examples in this
-section use cloud-init0.7.8.
+For Ubuntu, cloud-init is installed by default. However, the Ubuntu server
+installer disables it for the installed system: it writes
+/etc/cloud/cloud.cfg.d/99-installer.cfg, which forces the ``None`` data
+source, and it creates /etc/cloud/cloud-init.disabled at first boot.
+Remove both, otherwise the configuration drive of Feilong is ignored:
 
-For Ubuntu 20.04, cloud-init20.1-10 is installed by default, can ignore below step1-2.
+.. code-block:: text
 
-1. Download cloud-init0.7.8 from https://launchpad.net/cloud-init/+download. 
-   Untar it with this command:
+    rm -f /etc/cloud/cloud.cfg.d/99-installer.cfg /etc/cloud/cloud-init.disabled
 
-   .. code-block:: text
-
-       tar -zxvf cloud-init-0.7.8.tar.gz
-
-2. Issue the following commands to install cloud-init:
-
-   .. code-block:: text
-
-       cd ./cloud-init-0.7.8
-       python3 setup.py build
-       python3 setup.py install --init-system systemd
-
-   **NOTE:** You might have to install all the dependencies that cloud-init 
-   requires according to your source z/VM environment. For example, you might
-   have to install setuptools before installing cloud-init. For more information,
-   see https://pypi.python.org/pypi/setuptools.
-
-3. OpenStack on z/VM uses ConfigDrive as the data source during the
-   installation process. You must add the following lines to the
-   default configuration file, /etc/cloud/cloud.cfg:
+1. OpenStack on z/VM uses ConfigDrive as the data source during the
+   installation process. You must add the following lines to a file of
+   /etc/cloud/cloud.cfg.d/ that is read after the others, for example
+   /etc/cloud/cloud.cfg.d/99-feilong.cfg (a ``datasource_list`` in
+   /etc/cloud/cloud.cfg would be overridden by the files of that directory):
 
    .. code-block:: text
 
@@ -940,7 +666,7 @@ For Ubuntu 20.04, cloud-init20.1-10 is installed by default, can ignore below st
        #
        # metadata_urls: [ ’blah.com’ ]
        #
-       # timeout: 5 # (defaults to 50 seconds) 
+       # timeout: 5 # (defaults to 50 seconds)
        #
        #     max_wait: 10 # (defaults to 120 seconds)
        datasource_list: [ ConfigDrive, None ]
@@ -951,13 +677,13 @@ For Ubuntu 20.04, cloud-init20.1-10 is installed by default, can ignore below st
    **NOTE:** please pay attention to the indentation, otherwise, cloud-init may not
    work as expected.
 
-4. Enable root login by configuring the /etc/cloud/cloud.cfg file:
+2. Enable root login by configuring the /etc/cloud/cloud.cfg file:
 
    .. code-block:: text
 
        disable_root: false
 
-5. Optionally, you can tailor the modules that run during the cloud-config
+3. Optionally, you can tailor the modules that run during the cloud-config
    stage or the cloud-final stage by modifying cloud_config_modules or
    cloud_final_modules in /etc/cloud/cloud.cfg file.
    Enable and start the cloud-init related services by issuing the following commands:
@@ -974,7 +700,7 @@ For Ubuntu 20.04, cloud-init20.1-10 is installed by default, can ignore below st
       systemctl enable cloud-final.service
       systemctl start cloud-final.service
 
-6. Ensure all cloud-init services are in active status by issuing the following commands:
+4. Ensure all cloud-init services are in active status by issuing the following commands:
 
    .. code-block:: text
 
@@ -983,7 +709,7 @@ For Ubuntu 20.04, cloud-init20.1-10 is installed by default, can ignore below st
       systemctl status cloud-config.service
       systemctl status cloud-final.service
 
-7. If you intend to use persistent disks, start the multipath service:
+5. If you intend to use persistent disks, start the multipath service:
 
    .. code-block:: text
 
@@ -991,12 +717,219 @@ For Ubuntu 20.04, cloud-init20.1-10 is installed by default, can ignore below st
       systemctl start multipathd
       systemctl status multipathd
 
-8. Remove the /var/lib/cloud directory (if it exists), so that cloud-init will
+6. Remove the /var/lib/cloud directory (if it exists), so that cloud-init will
    not run after a reboot:
 
    .. code-block:: text
 
        rm -rf /var/lib/cloud
+
+Preparation of the zLinux for Capture
+-------------------------------------
+
+Before you shut down the zLinux for capture, empty its machine ID, so that
+each deployed VM generates its own machine ID when it boots for the first time:
+
+.. code-block:: text
+
+    truncate -s 0 /etc/machine-id
+
+Do not remove /etc/machine-id: if the file is missing, the deployed VM may
+not boot. On AlmaLinux 9, for example, systemd stops with "System cannot
+boot: Missing /etc/machine-id and /etc is mounted read-only".
+
+On the distributions that use NetworkManager (RHEL 9 and later, SLES 16),
+also remove the connection profiles whose name is not
+``enc<vdev>.nmconnection``, for example ``Wired connection 1``, from
+/etc/NetworkManager/system-connections/: Feilong only replaces the
+profiles it names this way, and a remaining profile would compete with
+them for the same device.
+
+cloud-init has run on the zLinux: it may have written SSH settings that would
+apply to every deployed VM, for example /etc/ssh/sshd_config.d/50-cloud-init.conf
+with ``PasswordAuthentication no`` on Ubuntu. Remove them, unless you want them
+in the image:
+
+.. code-block:: text
+
+    rm -f /etc/ssh/sshd_config.d/50-cloud-init.conf
+
+Also remove the files that the installer leaves behind: they can hold
+passwords or keys. Step 7 of `Alternative: Preparation of the zLinux Offline`_
+lists them.
+
+Alternative: Preparation of the zLinux Offline
+----------------------------------------------
+
+The steps above are done on the running zLinux. You can also do them from
+the BYOL, on the root disk of the zLinux while its userid is logged off. The
+zLinux then does not boot between its installation and its capture, so it
+generates no SSH host keys and no cloud-init state that would have to be
+removed, and the IUCV channel does not need to work before the capture. The installation can then be fully automated (kickstart, AutoYaST,
+Ubuntu autoinstall); it must include the packages listed in
+`Install Linux on z Systems(zLinux) in a Virtual Machine`_, and cloud-init.
+
+The commands below run as root on the BYOL. They assume that the root file
+system of the zLinux is on the first partition of its 0100 disk, that 0200
+is a free virtual address on the BYOL, that the userid of the BYOL is
+OPNCLOUD, and that <feilong_source> is a copy of the Feilong source.
+
+1. Shut down the zLinux and log off its userid. Link its root disk on the
+   BYOL and mount it. The BYOL must be allowed to link the disk in write mode,
+   for example with ``OPTION LNKNOPAS`` in its directory entry:
+
+   .. code-block:: text
+
+       vmcp link <zLinux_userid> 0100 0200 MR
+       chccwdev -e 0.0.0200
+       lsdasd 0.0.0200
+       mount /dev/<dasdX>1 /mnt
+       for d in dev proc sys; do mount --bind /$d /mnt/$d; done
+
+   Where: <dasdX> is the device name that lsdasd shows, for example dasdb.
+
+2. Install the IUCV server. These are the steps of
+   iucvserverdaemoninstaller.sh, without starting the service. For a zLinux
+   with an older C library than the BYOL, copy the statically linked iucvserv
+   instead, see `Installation and Configuration of IUCV service in zLinux`_:
+
+   .. code-block:: text
+
+       cp /opt/zthin/bin/IUCV/iucvserv /mnt/usr/bin/iucvserv
+       cp /opt/zthin/bin/IUCV/iucvserd.service /mnt/usr/lib/systemd/system/
+       echo -n OPNCLOUD > /mnt/etc/iucv_authorized_userid
+
+3. Install zvmguestconfigure, with the service file tailored for the
+   distribution as described in
+   `Configuration of zvmguestconfigure in zLinux`_:
+
+   .. code-block:: text
+
+       sed "s/^authorizedSenders=.*/authorizedSenders='OPNCLOUD'/" \
+           <feilong_source>/tools/share/zvmguestconfigure > /mnt/usr/bin/zvmguestconfigure
+       chmod 755 /mnt/usr/bin/zvmguestconfigure
+       cp <tailored_service_file> /mnt/usr/lib/systemd/system/zvmguestconfigure.service
+
+4. Configure cloud-init as described in
+   `Installation and Configuration of cloud-init`_, in a file of
+   /etc/cloud/cloud.cfg.d/. On Ubuntu, the second command removes the files
+   with which the installer disables cloud-init; on the other distributions,
+   it does nothing:
+
+   .. code-block:: text
+
+       cat > /mnt/etc/cloud/cloud.cfg.d/99-feilong.cfg << EOF
+       datasource_list: [ ConfigDrive, None ]
+       datasource:
+         ConfigDrive:
+           dsmode: local
+       network: {config: disabled}
+       disable_root: false
+       EOF
+       rm -f /mnt/etc/cloud/cloud.cfg.d/99-installer.cfg /mnt/etc/cloud/cloud-init.disabled
+
+5. Enable the services. They cannot be started offline: they start at the
+   first boot of each deployed VM:
+
+   .. code-block:: text
+
+       chroot /mnt systemctl enable iucvserd.service zvmguestconfigure.service \
+           cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service
+
+6. If the zLinux uses SELinux (RHEL, SLES 16), disable it, as required in
+   `Install Linux on z Systems(zLinux) in a Virtual Machine`_:
+
+   .. code-block:: text
+
+       sed -i 's/^SELINUX=.*/SELINUX=disabled/' /mnt/etc/selinux/config
+
+7. Remove the per-instance data, as in `Preparation of the zLinux for Capture`_,
+   and the files that the installer leaves behind: they can hold passwords or
+   keys. On Ubuntu, /etc/netplan/00-installer-config.yaml is the network
+   configuration of the installation, which would compete with the one that
+   Feilong writes:
+
+   .. code-block:: text
+
+       rm -rf /mnt/var/lib/cloud /mnt/etc/ssh/ssh_host_*
+       truncate -s 0 /mnt/etc/machine-id
+       # RHEL
+       rm -rf /mnt/root/anaconda-ks.cfg /mnt/root/original-ks.cfg /mnt/var/log/anaconda
+       # SLES
+       rm -rf /mnt/root/autoinst.xml /mnt/var/adm/autoinstall/cache /mnt/var/adm/autoinstall/logs
+       # Ubuntu
+       rm -rf /mnt/var/log/installer /mnt/etc/netplan/00-installer-config.yaml
+
+   Also remove any SSH key that you used during the installation, and on
+   RHEL 9 and later and SLES 16, the NetworkManager connection profiles
+   described in `Preparation of the zLinux for Capture`_.
+
+8. Unmount and detach the disk:
+
+   .. code-block:: text
+
+       umount -R /mnt
+       chccwdev -d 0.0.0200
+       vmcp detach 0200
+
+Then capture the zLinux as described in
+`Capture the zLinux to Generate the Image`_. As the image was never started,
+deploy it once before you use it, and check that its services started
+(``systemctl --failed``) and that the IUCV channel works
+(``/opt/zthin/bin/IUCV/iucvclnt <userid> date``).
+
+Starting from a SLES Disk Image Built with KIWI
+...............................................
+
+For SLES 15 SP7 and SLES 16, SUSE provides ready-made disk images for ECKD
+disks, built with KIWI, for example
+SLES-16.1-Minimal-Image.s390x-dasd-Cloud-GM2.raw.xz. The "Cloud" variant
+includes cloud-init. Instead of installing the zLinux, you can write such an
+image to its root disk and prepare it offline. The image has two partitions:
+/boot/zipl, then the root file system.
+
+Use a userid with a 0100 ECKD minidisk at least as large as the image, that
+stays logged off: it is never started. Replace step 1 above by:
+
+1. Link the disk, format it, and write the image to it:
+
+   .. code-block:: text
+
+       vmcp link <zLinux_userid> 0100 0200 MR
+       chccwdev -e 0.0.0200
+       lsdasd 0.0.0200
+       dasdfmt -y -b 4096 -d cdl /dev/<dasdX>
+       xz -dc <image>.raw.xz | dd of=/dev/<dasdX> bs=1M iflag=fullblock oflag=direct
+       partprobe /dev/<dasdX>
+
+2. The volume table of contents (VTOC) of the image describes a disk of the
+   size of the image. With SLES 15 SP7, the root partition is then not
+   extended at first boot. Write the VTOC again for this disk, with the same
+   partitions: display them, and note the start and end tracks of the two
+   partitions:
+
+   .. code-block:: text
+
+       fdasd -p /dev/<dasdX>
+       printf '[<start1>,<end1>]\n[<start2>,<end2>]\n' > vtoc.conf
+       fdasd -s -c vtoc.conf /dev/<dasdX>
+       partprobe /dev/<dasdX>
+
+3. Mount the root partition, the second one:
+
+   .. code-block:: text
+
+       mount /dev/<dasdX>2 /mnt
+       for d in dev proc sys; do mount --bind /$d /mnt/$d; done
+
+Then continue with step 2 above. In step 3, use the zvmguestconfigure.service
+file for wicked on SLES 15 and the original one on SLES 16. In step 7, also
+remove the first boot wizard: otherwise the deployed VM displays it on its
+console and waits for an answer:
+
+.. code-block:: text
+
+    rm -f /mnt/var/lib/YaST2/reconfig_system
 
 Capture the zLinux to Generate the Image
 ========================================
@@ -1011,8 +944,8 @@ Logon your BYOL, type the command:
     /opt/zthin/bin/creatediskimage <zLinux_userid> <vdev> <image_location>
 
 Where:
-<zLinux_userid> is the userid of the zLinux, 
-<vdev> is the device number for capture, 
+<zLinux_userid> is the userid of the zLinux,
+<vdev> is the device number for capture,
 <image_location> is the image's store location
 
 
@@ -1024,7 +957,7 @@ Type the following command:
 
 .. code-block:: text
 
-    # curl http://1.2.3.4:8080/images -H "Content-Type:application/json" -H 'X-Auth-Token:<your token>' -X POST -d '{"image": {"url": "file:///var/lib/zvmsdk/images/0100", "image_meta": {"os_version": "rhel6.7"}, "image_name": "0100", "remote_host": "root@6.7.8.9"}}'
+    # curl http://1.2.3.4:8080/images -H "Content-Type:application/json" -H 'X-Auth-Token:<your token>' -X POST -d '{"image": {"url": "file:///var/lib/zvmsdk/images/0100", "image_meta": {"os_version": "rhel8.1"}, "image_name": "0100", "remote_host": "root@6.7.8.9"}}'
     {"rs": 0, "overallRC": 0, "modID": null, "rc": 0, "output": "", "errmsg": ""}
 
 Please note that if the source image is located at same server as BYOL, there is no need
@@ -1036,7 +969,7 @@ Verify the import result by command:
 .. code-block:: text
 
     # curl http://127.0.0.1:8080/images?imagename=0100 -X GET -H "Content-Type:application/json" -H 'X-Auth-Token:<your token>'
-    {"rs": 0, "overallRC": 0, "modID": null, "rc": 0, "output": [{"image_size_in_bytes": "236435482", "disk_size_units": "1100:CYL", "checksum": "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e", "comments": null, "imagename": "0100", "imageosdistro": "rhel6.7", "type": "rootonly"}], "errmsg": ""}
+    {"rs": 0, "overallRC": 0, "modID": null, "rc": 0, "output": [{"image_size_in_bytes": "236435482", "disk_size_units": "1100:CYL", "checksum": "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e", "comments": null, "imagename": "0100", "imageosdistro": "rhel8.1", "type": "rootonly"}], "errmsg": ""}
 
 During image import you may meet following error:
 

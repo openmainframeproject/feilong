@@ -415,7 +415,10 @@ int server_socket()
     bzero((char *) &serv_addr, sizeof(serv_addr));
     serv_addr.siucv_family = AF_IUCV;
     memcpy(serv_addr.siucv_name, "OPNCLOUD", 8);
-    memcpy(serv_addr.siucv_user_id, "", 8);
+    /* Not the guest's own user ID, so af_iucv looks for a HiperSockets device with
+       this user ID, then falls back to the z/VM IUCV transport. Blanks never match a
+       device, while zeros would match the null address of "lo". */
+    memcpy(serv_addr.siucv_user_id, "        ", 8);
     /* Now bind the host address using bind() call.*/
     if (bind(sockfd, (struct sockaddr *) &serv_addr, sizeof(serv_addr)) < 0)
     {
