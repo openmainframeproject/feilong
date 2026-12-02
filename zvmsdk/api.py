@@ -2495,6 +2495,15 @@ class SDKAPI(object):
             LOG.error(('Failed to set network configuration file on VM %s') %
                       userid)
             raise
+
+        if guest_network.get('nic_id'):
+            try:
+                self._networkops.add_pcif_nic_record(
+                    userid, pcif, guest_network['nic_id'])
+            except Exception:
+                LOG.error("Failed to record PCIF nic %s of guest %s in "
+                          "the switch table" % (pcif, userid))
+                raise
         return guest_network
 
     def guests_get_nic_info(self, userid=None, nic_id=None, vswitch=None):

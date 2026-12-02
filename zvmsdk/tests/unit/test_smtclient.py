@@ -2780,6 +2780,76 @@ class SDKSMTClientTestCases(base.SDKTestCase):
                                         "fakevdev", active=False)
 
     @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    def test_is_pcif_nic(self, select_rec):
+        select_rec.return_value = [
+            {"interface": "0000010a", "switch": None, "comments": "PCIF"},
+            {"interface": "1000", "switch": "VS1", "comments": None},
+            {"interface": None, "switch": None, "comments": None}]
+        self.assertTrue(self._smtclient._is_pcif_nic("fake_userid",
+                                                     "0000010A"))
+        self.assertFalse(self._smtclient._is_pcif_nic("fake_userid", "1000"))
+        self.assertFalse(self._smtclient._is_pcif_nic("fake_userid", "2000"))
+
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    def test_is_pcif_nic_vswitch_named_pcif(self, select_rec):
+        # a real vswitch named PCIF must not be treated as a NETH nic
+        select_rec.return_value = [
+            {"interface": "1000", "switch": "PCIF", "comments": None}]
+        self.assertFalse(self._smtclient._is_pcif_nic("fake_userid", "1000"))
+
+    @mock.patch.object(smtclient.SMTClient, 'get_user_direct')
+    @mock.patch.object(smtclient.SMTClient, '_is_pcif_nic')
+    def test_couple_nic_to_vswitch_pcif_skipped(self, is_pcif, get_user):
+        is_pcif.return_value = True
+        self._smtclient.couple_nic_to_vswitch("fake_userid", "00000110",
+                                              "VS1", active=True)
+        get_user.assert_not_called()
+
+    @mock.patch.object(smtclient.SMTClient, '_uncouple_nic')
+    @mock.patch.object(smtclient.SMTClient, '_is_pcif_nic')
+    def test_uncouple_nic_from_vswitch_pcif_skipped(self, is_pcif,
+                                                    uncouple_nic):
+        is_pcif.return_value = True
+        self._smtclient.uncouple_nic_from_vswitch("fake_userid", "00000110",
+                                                  active=True)
+        uncouple_nic.assert_not_called()
+
+    @mock.patch.object(database.NetworkDbOperator, 'switch_add_record')
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    def test_add_pcif_nic_record(self, select_rec, add_rec):
+        select_rec.return_value = [
+            {"interface": None, "switch": None, "comments": None}]
+        self._smtclient.add_pcif_nic_record("fake_userid", "00000110",
+                                            "nic_id_1")
+        add_rec.assert_called_once_with("fake_userid", "00000110",
+                                        port="nic_id_1", comments="PCIF")
+
+    @mock.patch.object(database.NetworkDbOperator, 'switch_add_record')
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    def test_add_pcif_nic_record_exists(self, select_rec, add_rec):
+        select_rec.return_value = [
+            {"interface": "00000110", "switch": None, "comments": "PCIF"}]
+        self._smtclient.add_pcif_nic_record("fake_userid", "00000110",
+                                            "nic_id_1")
+        add_rec.assert_not_called()
+
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_delete_record_for_nic')
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    @mock.patch.object(smtclient.SMTClient, '_request')
+    def test_delete_nic_pcif(self, request, select_rec, delete_rec):
+        select_rec.return_value = [
+            {"interface": "00000110", "switch": None, "comments": "PCIF"}]
+        self._smtclient.delete_nic('fake_userid', '00000110')
+        request.assert_not_called()
+        delete_rec.assert_called_once_with('fake_userid', '00000110')
+
+    @mock.patch.object(database.NetworkDbOperator,
                        'switch_update_record_with_switch')
     @mock.patch.object(smtclient.SMTClient, '_request')
     @mock.patch.object(smtclient.SMTClient, 'get_power_state')
