@@ -874,27 +874,17 @@ function refreshZIPL {
 
   # Get target os version
   local osRelease="${deviceMountPoint}/etc/os-release"
-  local slesRelease="${deviceMountPoint}/etc/SuSE-release"
-  local rhelRelease="${deviceMountPoint}/etc/redhat-release"
 
   if [[ -e $osRelease ]]; then
     os=`cat $osRelease | grep "^ID=" | sed \
       -e 's/ID=//' \
       -e 's/"//g'`
+    # RHEL rebuilds are handled like RHEL
+    case $os in almalinux|rocky) os='rhel' ;; esac
     version=`cat $osRelease | grep "^VERSION_ID=" | sed \
       -e 's/VERSION_ID=//' \
       -e 's/"//g' \
       -e 's/\.//'`
-    os=$os$version
-
-  #The /etc/redhat-release file will be deprecated in rhel7 and later release
-  elif [[ -e $rhelRelease ]]; then
-    os='rhel'
-    version=`cat $rhelRelease | grep -i "Red Hat Enterprise Linux Server" | sed \
-      -e 's/[A-Za-z\/\.\(\)]//g' \
-      -e 's/^ *//g' \
-      -e 's/ *$//g' \
-      -e 's/\s.*$//'`
     os=$os$version
   fi
   # Prepare the new rd.zfcp parameter value 
@@ -905,13 +895,13 @@ function refreshZIPL {
   	inform "valid paths count $valid_paths_count is greater than 8, do truncation to get the rd.zfcp parameter."
   	truncaterdzfcp
   fi
-  if [[ ($os == rhel8*) || ($os == rhel9*) ]]; then
+  if [[ ($os == rhel8*) || ($os == rhel9*) || ($os == rhel10*) ]]; then
     update_rdzfcp_to_fcp_only
   fi
   inform "Final rd.zfcp value is: $rd_zfcp."
 
   # Exec zipl command to prepare device for initial program load
-  if [[ ($os == rhel7*) || ($os == rhel8*) || ($os == rhel9*) ]]; then
+  if [[ ($os == rhel7*) || ($os == rhel8*) || ($os == rhel9*) || ($os == rhel10*) ]]; then
     inform "Refresh $os zipl."
     if [[ ! -e ${deviceMountPoint}/${zipl_conf} ]]; then
       printError "Exit MSG: Failed to execute zipl on $os due to ${deviceMountPoint}/${zipl_conf} not exist."
@@ -989,7 +979,7 @@ function refreshZIPL {
         # Refresh bootmap without chroot
         # -b <BLS DIRECTORY>: To parse BootLoaderSpec config files.
         #                     If none is supplied, the /boot/loader/entries directory is used.
-        if [[ $os == rhel9* ]]; then
+        if [[ $os == rhel9* || $os == rhel10* ]]; then
           # Because our compute node did not support RHEL9 now,
           # while the zipl required dependencies in RHEL9 image are different with zipl in RHEL7 or RHEL8.
           # So when booting RHEL9 image, use zipl on compute node to avoid errors

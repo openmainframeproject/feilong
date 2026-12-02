@@ -2486,7 +2486,7 @@ class ImageDbOperatorTestCase(base.SDKTestCase):
 
     def test_image_add_query_delete_record(self):
         imagename = 'test'
-        imageosdistro = 'rhel6.5'
+        imageosdistro = 'rhel8.9'
         checksum = _SHA512
         disk_size_units = '3338:CYL'
         image_size_in_bytes = '5120000'
@@ -2500,7 +2500,7 @@ class ImageDbOperatorTestCase(base.SDKTestCase):
         self.assertEqual(1, len(image_record))
         self.assertListEqual(
             [{'imagename': u'test',
-              'imageosdistro': u'rhel6.5',
+              'imageosdistro': u'rhel8.9',
               'checksum': _SHA512,
               'disk_size_units': u'3338:CYL',
               'image_size_in_bytes': u'5120000',
@@ -2515,7 +2515,7 @@ class ImageDbOperatorTestCase(base.SDKTestCase):
 
     def test_image_add_record_with_existing_imagename(self):
         imagename = 'test'
-        imageosdistro = 'rhel6.5'
+        imageosdistro = 'rhel8.9'
         checksum = _SHA512
         disk_size_units = '3338:CYL'
         image_size_in_bytes = '5120000'
@@ -2535,7 +2535,7 @@ class ImageDbOperatorTestCase(base.SDKTestCase):
     def test_image_query_record_multiple_image(self):
         imagename1 = 'testimage1'
         imagename2 = 'testimage2'
-        imageosdistro = 'rhel6.5'
+        imageosdistro = 'rhel8.9'
         checksum = _SHA512
         disk_size_units = '3338:CYL'
         image_size_in_bytes = '5120000'
@@ -2553,14 +2553,14 @@ class ImageDbOperatorTestCase(base.SDKTestCase):
         self.assertEqual(2, len(image_records))
         self.assertListEqual(
             [{'imagename': u'testimage1',
-              'imageosdistro': u'rhel6.5',
+              'imageosdistro': u'rhel8.9',
               'checksum': _SHA512,
               'disk_size_units': u'3338:CYL',
               'image_size_in_bytes': u'5120000',
               'type': u'netboot',
               'comments': None},
              {'imagename': u'testimage2',
-              'imageosdistro': u'rhel6.5',
+              'imageosdistro': u'rhel8.9',
               'checksum': _SHA512,
               'disk_size_units': u'3338:CYL',
               'image_size_in_bytes': u'5120000',
