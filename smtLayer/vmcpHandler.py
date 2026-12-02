@@ -164,6 +164,20 @@ class VMCPHandler:
                 'strError': str(e)
             }
 
+    def attach_pcif(self, pcif, userid):
+        """
+        Attach a PCI function to a virtual machine via
+        'vmcp attach pcif <pcif> to <userid> as <pcif>'.
+
+        Input:
+           pcif   - PCI function device number, e.g. "00000112"
+           userid - target virtual machine
+        Output:
+           0 on success, non-zero on failure (also recorded in rh.results).
+        """
+        return self._run(["attach", "pcif", pcif, "to", userid,
+                          "as", pcif])["overallRC"]
+
     def query_pcif(self):
         """
         Query PCI function (PCIF) information via 'vmcp q pcif'.

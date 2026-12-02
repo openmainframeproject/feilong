@@ -1367,3 +1367,20 @@ class SDKAPITestCase(base.SDKTestCase):
             self.userid, 'rhel7', guest_network, '00000110')
         mock_zdirect.assert_called_once()
         self.assertEqual(result, guest_network)
+
+    # ------------------------------------------------------------------
+    # guest_attach_pcif / guest_detach_pcif
+    # ------------------------------------------------------------------
+    @mock.patch("zvmsdk.networkops.NetworkOPS.zdirect_delete_network_configuration")
+    def test_guest_detach_pcif(self, delete_conf):
+        self.api.guest_detach_pcif(self.userid, 'sles15', '00000112',
+                                   active=True)
+        delete_conf.assert_called_once_with(self.userid, 'sles15',
+                                            '00000112', active=True)
+
+    @mock.patch("zvmsdk.networkops.NetworkOPS.zdirect_delete_network_configuration")
+    def test_guest_detach_pcif_error(self, delete_conf):
+        delete_conf.side_effect = exception.SDKInternalError(msg="fake")
+        self.assertRaises(exception.SDKInternalError,
+                          self.api.guest_detach_pcif, self.userid, 'rhel9',
+                          '00000112')
