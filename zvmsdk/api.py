@@ -1391,6 +1391,10 @@ class SDKAPI(object):
                                     vswitch_name, active=False, vlan_id=-1):
         """ Couple NIC device to specified vswitch.
 
+        If nic_vdev is a Network Express (NETH) PCIF recorded for the guest,
+        nothing is done and no error is raised, because a NETH NIC has no
+        vswitch definition. The caller can't tell this from a success.
+
         :param str userid: the user's name who owns the NIC
         :param str nic_vdev: NIC device number, 1- to 4- hexadecimal digits
         :param str vswitch_name: the name of the vswitch
@@ -1405,6 +1409,10 @@ class SDKAPI(object):
     def guest_nic_uncouple_from_vswitch(self, userid, nic_vdev,
                                         active=False):
         """ Disconnect NIC device from network.
+
+        If nic_vdev is a Network Express (NETH) PCIF recorded for the guest,
+        nothing is done and no error is raised, because a NETH NIC has no
+        vswitch definition. The caller can't tell this from a success.
 
         :param str userid: the user's name who owns the NIC
         :param str nic_vdev: NIC device number, 1- to 4- hexadecimal digits
@@ -2486,6 +2494,19 @@ class SDKAPI(object):
             guest_network,
             api_name='guest_configure_network_interface_ip',
             require_ip=True)
+        # Record the nic before configuring the guest: configuring may reboot
+        # the guest, which must not be repeated by a retry just because the
+        # record could not be written.
+        record_added = False
+        if guest_network.get('nic_id'):
+            try:
+                record_added = self._networkops.add_pcif_nic_record(
+                    userid, pcif, guest_network['nic_id'])
+            except Exception:
+                LOG.error("Failed to record PCIF nic %s of guest %s in "
+                          "the switch table" % (pcif, userid))
+                raise
+
         try:
             self._networkops.zdirect_network_configuration(userid, os_version,
                                                            pcif,
@@ -2494,6 +2515,12 @@ class SDKAPI(object):
         except exception.SDKBaseException:
             LOG.error(('Failed to set network configuration file on VM %s') %
                       userid)
+            if record_added:
+                try:
+                    self._networkops.delete_pcif_nic_record(userid, pcif)
+                except Exception:
+                    LOG.error("Failed to remove PCIF nic record %s of guest "
+                              "%s from the switch table" % (pcif, userid))
             raise
         return guest_network
 

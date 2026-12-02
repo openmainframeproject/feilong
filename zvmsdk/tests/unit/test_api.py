@@ -1374,3 +1374,96 @@ class SDKAPITestCase(base.SDKTestCase):
             self.userid, 'rhel7', guest_network, '00000110')
         mock_zdirect.assert_called_once()
         self.assertEqual(result, guest_network)
+
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.add_pcif_nic_record')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.zdirect_network_configuration')
+    def test_guest_configure_network_interface_ip_nic_id(self, mock_zdirect,
+                                                         mock_add, mock_chk):
+        """nic_id records the pcif with that port, no nic_id records none."""
+        mock_chk.return_value = True
+        guest_network = {'ip_addr': '192.168.1.10',
+                         'cidr': '192.168.1.0/24', 'nic_id': 'nic1'}
+        self.api.guest_configure_network_interface_ip(
+            self.userid, 'rhel7', guest_network, '00000110')
+        mock_add.assert_called_once_with(self.userid, '00000110', 'nic1')
+
+        mock_add.reset_mock()
+        guest_network = {'ip_addr': '192.168.1.10',
+                         'cidr': '192.168.1.0/24'}
+        self.api.guest_configure_network_interface_ip(
+            self.userid, 'rhel7', guest_network, '00000110')
+        mock_add.assert_not_called()
+
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.delete_pcif_nic_record')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.add_pcif_nic_record')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.zdirect_network_configuration')
+    def test_guest_configure_network_interface_ip_record_first(
+            self, mock_zdirect, mock_add, mock_del, mock_chk):
+        """The record is written before the guest is configured."""
+        mock_chk.return_value = True
+        mock_add.return_value = True
+        calls = mock.Mock()
+        calls.attach_mock(mock_add, 'add')
+        calls.attach_mock(mock_zdirect, 'zdirect')
+        guest_network = {'ip_addr': '192.168.1.10',
+                         'cidr': '192.168.1.0/24', 'nic_id': 'nic1'}
+        self.api.guest_configure_network_interface_ip(
+            self.userid, 'rhel7', guest_network, '00000110')
+        self.assertEqual(['add', 'zdirect'],
+                         [c[0] for c in calls.mock_calls])
+        mock_del.assert_not_called()
+
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.delete_pcif_nic_record')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.add_pcif_nic_record')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.zdirect_network_configuration')
+    def test_guest_configure_network_interface_ip_record_db_failure(
+            self, mock_zdirect, mock_add, mock_del, mock_chk):
+        """A record failure is raised before the guest is touched."""
+        mock_chk.return_value = True
+        mock_add.side_effect = ValueError('db error')
+        guest_network = {'ip_addr': '192.168.1.10',
+                         'cidr': '192.168.1.0/24', 'nic_id': 'nic1'}
+        self.assertRaises(ValueError,
+                          self.api.guest_configure_network_interface_ip,
+                          self.userid, 'rhel7', guest_network, '00000110')
+        mock_zdirect.assert_not_called()
+        mock_del.assert_not_called()
+
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.delete_pcif_nic_record')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.add_pcif_nic_record')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.zdirect_network_configuration')
+    def test_guest_configure_network_interface_ip_config_failure(
+            self, mock_zdirect, mock_add, mock_del, mock_chk):
+        """A record added by this call is removed if configuring fails."""
+        mock_chk.return_value = True
+        mock_add.return_value = True
+        mock_zdirect.side_effect = exception.SDKBaseException(
+            'config failed')
+        guest_network = {'ip_addr': '192.168.1.10',
+                         'cidr': '192.168.1.0/24', 'nic_id': 'nic1'}
+        self.assertRaises(exception.SDKBaseException,
+                          self.api.guest_configure_network_interface_ip,
+                          self.userid, 'rhel7', guest_network, '00000110')
+        mock_del.assert_called_once_with(self.userid, '00000110')
+
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.delete_pcif_nic_record')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.add_pcif_nic_record')
+    @mock.patch('zvmsdk.networkops.NetworkOPS.zdirect_network_configuration')
+    def test_guest_configure_network_interface_ip_config_failure_existing(
+            self, mock_zdirect, mock_add, mock_del, mock_chk):
+        """A record that already existed is kept if configuring fails."""
+        mock_chk.return_value = True
+        mock_add.return_value = False
+        mock_zdirect.side_effect = exception.SDKBaseException(
+            'config failed')
+        guest_network = {'ip_addr': '192.168.1.10',
+                         'cidr': '192.168.1.0/24', 'nic_id': 'nic1'}
+        self.assertRaises(exception.SDKBaseException,
+                          self.api.guest_configure_network_interface_ip,
+                          self.userid, 'rhel7', guest_network, '00000110')
+        mock_del.assert_not_called()

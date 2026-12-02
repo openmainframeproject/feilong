@@ -321,6 +321,12 @@ class NetworkOPS(object):
         return self._smtclient.dedicate_OSA(userid, OSA_device, vdev=vdev,
                                              active=active)
 
+    def add_pcif_nic_record(self, userid, pcif, nic_id):
+        return self._smtclient.add_pcif_nic_record(userid, pcif, nic_id)
+
+    def delete_pcif_nic_record(self, userid, pcif):
+        self._smtclient.delete_pcif_nic_record(userid, pcif)
+
     def zdirect_network_configuration(self, userid, os_version, pcif, network_info,
                               active=False):
         if self._smtclient.is_rhcos(os_version):
