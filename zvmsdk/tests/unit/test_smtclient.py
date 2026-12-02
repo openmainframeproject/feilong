@@ -2375,6 +2375,22 @@ class SDKSMTClientTestCases(base.SDKTestCase):
                           self._smtclient._get_available_vdev,
                           'fake_id', vdev='1004')
 
+    @mock.patch.object(database.NetworkDbOperator, 'switch_select_table')
+    def test_get_available_vdev_skip_pcif_rows(self, switch_select_table):
+        switch_select_table.return_value = [
+                    {'userid': 'FAKE_ID', 'interface': '0000010A',
+                     'switch': None, 'port': None, 'comments': 'PCIF'}]
+        result = self._smtclient._get_available_vdev('fake_id', vdev=None)
+        self.assertEqual(result, CONF.zvm.default_nic_vdev)
+
+        switch_select_table.return_value = [
+                    {'userid': 'FAKE_ID', 'interface': 'FFFF0001',
+                     'switch': None, 'port': None, 'comments': 'PCIF'},
+                    {'userid': 'FAKE_ID', 'interface': '1003',
+                     'switch': None, 'port': None, 'comments': None}]
+        result = self._smtclient._get_available_vdev('fake_id', vdev=None)
+        self.assertEqual(result, '1006')
+
     @mock.patch.object(smtclient.SMTClient, '_get_available_vdev')
     @mock.patch.object(smtclient.SMTClient, '_create_nic')
     def test_create_nic(self, create_nic, get_vdev):
@@ -2778,6 +2794,152 @@ class SDKSMTClientTestCases(base.SDKTestCase):
                                                    False)
         uncouple_nic.assert_called_with("fake_userid",
                                         "fakevdev", active=False)
+
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    def test_is_pcif_nic(self, select_rec):
+        select_rec.return_value = [
+            {"interface": "0000010a", "switch": None, "comments": "PCIF"},
+            {"interface": "1000", "switch": "VS1", "comments": None},
+            {"interface": None, "switch": None, "comments": None}]
+        self.assertTrue(self._smtclient._is_pcif_nic("fake_userid",
+                                                     "0000010A"))
+        self.assertFalse(self._smtclient._is_pcif_nic("fake_userid", "1000"))
+        self.assertFalse(self._smtclient._is_pcif_nic("fake_userid", "2000"))
+
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    def test_is_pcif_nic_vswitch_named_pcif(self, select_rec):
+        # a real vswitch named PCIF must not be treated as a NETH nic
+        select_rec.return_value = [
+            {"interface": "1000", "switch": "PCIF", "comments": None}]
+        self.assertFalse(self._smtclient._is_pcif_nic("fake_userid", "1000"))
+
+    @mock.patch.object(smtclient.SMTClient, 'get_user_direct')
+    @mock.patch.object(smtclient.SMTClient, '_is_pcif_nic')
+    def test_couple_nic_to_vswitch_pcif_skipped(self, is_pcif, get_user):
+        is_pcif.return_value = True
+        self._smtclient.couple_nic_to_vswitch("fake_userid", "00000110",
+                                              "VS1", active=True)
+        get_user.assert_not_called()
+
+    @mock.patch.object(smtclient.SMTClient, '_uncouple_nic')
+    @mock.patch.object(smtclient.SMTClient, '_is_pcif_nic')
+    def test_uncouple_nic_from_vswitch_pcif_skipped(self, is_pcif,
+                                                    uncouple_nic):
+        is_pcif.return_value = True
+        self._smtclient.uncouple_nic_from_vswitch("fake_userid", "00000110",
+                                                  active=True)
+        uncouple_nic.assert_not_called()
+
+    @mock.patch.object(database.NetworkDbOperator, 'switch_add_record')
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    def test_add_pcif_nic_record(self, select_rec, add_rec):
+        select_rec.return_value = [
+            {"interface": None, "switch": None, "comments": None}]
+        self.assertTrue(self._smtclient.add_pcif_nic_record(
+            "fake_userid", "00000110", "nic_id_1"))
+        add_rec.assert_called_once_with("fake_userid", "00000110",
+                                        port="nic_id_1", comments="PCIF")
+
+    @mock.patch.object(database.NetworkDbOperator, 'switch_add_record')
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    def test_add_pcif_nic_record_exists(self, select_rec, add_rec):
+        select_rec.return_value = [
+            {"interface": "00000110", "switch": None, "port": "nic_id_1",
+             "comments": "PCIF"}]
+        self.assertFalse(self._smtclient.add_pcif_nic_record(
+            "fake_userid", "00000110", "nic_id_1"))
+        add_rec.assert_not_called()
+
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_delete_record_for_nic')
+    @mock.patch.object(database.NetworkDbOperator, 'switch_add_record')
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    def test_add_pcif_nic_record_other_port(self, select_rec, add_rec,
+                                            delete_rec):
+        # the same pcif configured again with another port
+        select_rec.return_value = [
+            {"interface": "00000110", "switch": None, "port": "nic_id_1",
+             "comments": "PCIF"}]
+        self.assertTrue(self._smtclient.add_pcif_nic_record(
+            "fake_userid", "00000110", "nic_id_2"))
+        delete_rec.assert_called_once_with("fake_userid", "00000110")
+        add_rec.assert_called_once_with("fake_userid", "00000110",
+                                        port="nic_id_2", comments="PCIF")
+
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_delete_record_for_nic')
+    def test_delete_pcif_nic_record(self, delete_rec):
+        self._smtclient.delete_pcif_nic_record("fake_userid", "10a")
+        delete_rec.assert_called_once_with("fake_userid", "0000010A")
+
+    @mock.patch.object(database.NetworkDbOperator, 'switch_add_record')
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    def test_add_pcif_nic_record_normalized(self, select_rec, add_rec):
+        # a short pcif must not look like the real vdev with the same digits
+        select_rec.return_value = [
+            {"interface": "1000", "switch": "VSW1", "comments": None}]
+        self._smtclient.add_pcif_nic_record("fake_userid", "1000",
+                                            "nic_id_1")
+        add_rec.assert_called_once_with("fake_userid", "00001000",
+                                        port="nic_id_1", comments="PCIF")
+
+        add_rec.reset_mock()
+        select_rec.return_value = [
+            {"interface": "0000010A", "switch": None, "port": "nic_id_1",
+             "comments": "PCIF"}]
+        self._smtclient.add_pcif_nic_record("fake_userid", "10a", "nic_id_1")
+        add_rec.assert_not_called()
+
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_delete_record_for_nic')
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    @mock.patch.object(smtclient.SMTClient, '_request')
+    def test_delete_nic_pcif(self, request, select_rec, delete_rec):
+        select_rec.return_value = [
+            {"interface": "00000110", "switch": None, "comments": "PCIF"}]
+        self._smtclient.delete_nic('fake_userid', '00000110')
+        request.assert_not_called()
+        delete_rec.assert_called_once_with('fake_userid', '00000110')
+
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_delete_record_for_nic')
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    @mock.patch.object(smtclient.SMTClient, '_request')
+    def test_delete_nic_pcif_same_value_as_vdev(self, request, select_rec,
+                                                delete_rec):
+        # a vswitch nic 0110 and a PCIF 00000110 have the same numeric value
+        for rows in ([{"interface": "0110", "switch": "VSW1",
+                       "comments": None},
+                      {"interface": "00000110", "switch": None,
+                       "comments": "PCIF"}],
+                     [{"interface": "00000110", "switch": None,
+                       "comments": "PCIF"},
+                      {"interface": "0110", "switch": "VSW1",
+                       "comments": None}]):
+            select_rec.return_value = rows
+            request.reset_mock()
+            delete_rec.reset_mock()
+            # deleting the PCIF only removes the PCIF row
+            self._smtclient.delete_nic('fake_userid', '00000110')
+            request.assert_not_called()
+            delete_rec.assert_called_once_with('fake_userid', '00000110')
+
+            # deleting the real vdev never touches the PCIF row
+            request.reset_mock()
+            delete_rec.reset_mock()
+            self._smtclient.delete_nic('fake_userid', '0110')
+            self.assertEqual(1, request.call_count)
+            self.assertIn('Virtual_Network_Adapter_Delete_DM',
+                          request.call_args[0][0])
+            delete_rec.assert_called_once_with('fake_userid', '0110')
 
     @mock.patch.object(database.NetworkDbOperator,
                        'switch_update_record_with_switch')
