@@ -56,6 +56,8 @@ LOG = log.LOG
 
 _LOCK = threading.Lock()
 CHUNKSIZE = 4096
+# Marker stored in the 'comments' column of the switch table for NETH nics
+PCIF_NIC_MARKER = 'PCIF'
 
 DIRMAINT_ERROR_MESSAGE = ("https://www-40.ibm.com/servers/resourcelink/"
     "svc0302a.nsf/pages/zVMV7R2gc246282?OpenDocument")
@@ -2301,6 +2303,12 @@ class SMTClient(object):
         msg = ('Start to delete nic device %(vdev)s for guest %(vm)s'
                 % {'vdev': vdev, 'vm': userid})
         LOG.info(msg)
+        if vdev_exist and vdev_info.get('comments') == PCIF_NIC_MARKER:
+            # NETH nic has no vswitch definition in the user direct, only
+            # the record in the switch table needs to be removed
+            self._NetDbOperator.switch_delete_record_for_nic(
+                userid, vdev_info['interface'])
+            return
         if vdev_exist:
             rd = ' '.join((
                 "SMAPI %s API Virtual_Network_Adapter_Delete_DM" %
@@ -2482,10 +2490,26 @@ class SMTClient(object):
                 % {'vdev': vdev, 'vm': userid, 'vsw': vswitch_name})
         LOG.info(msg)
 
+    def _is_pcif_nic(self, userid, nic):
+        """Whether the nic record is a NETH (PCIF) one. The neutron agent
+        passes the interface recorded for the port, which is the 8-digit PCIF
+        for a NETH nic, as nic_vdev when coupling/uncoupling the port."""
+        for r in self._NetDbOperator.switch_select_record_for_userid(userid):
+            if ((r['interface'] or '').upper() == nic.upper() and
+                    r.get('comments') == PCIF_NIC_MARKER):
+                return True
+        return False
+
     def couple_nic_to_vswitch(self, userid, nic_vdev,
                               vswitch_name, active=False,
                               vlan_id=-1, port_type='ACCESS'):
         """Couple nic to vswitch."""
+        if self._is_pcif_nic(userid, nic_vdev):
+            LOG.info("Device %(vdev)s of guest %(vm)s is a PCIF device, "
+                     "skipping vswitch coupling.",
+                     {'vdev': nic_vdev, 'vm': userid})
+            return
+
         if active:
             msg = ("both in the user direct of guest %s and on "
                    "the active guest system" % userid)
@@ -2675,6 +2699,11 @@ class SMTClient(object):
 
     def uncouple_nic_from_vswitch(self, userid, nic_vdev,
                                   active=False):
+        if self._is_pcif_nic(userid, nic_vdev):
+            LOG.info("Device %(vdev)s of guest %(vm)s is a PCIF device, "
+                     "skipping vswitch uncoupling.",
+                     {'vdev': nic_vdev, 'vm': userid})
+            return
         if active:
             msg = ("both in the user direct of guest %s and on "
                    "the active guest system" % userid)
@@ -4809,6 +4838,15 @@ class SMTClient(object):
             LOG.error("Get kernel info from the guest %s failed: %s"
                       % (userid, msg))
         return ''
+
+    def add_pcif_nic_record(self, userid, pcif, nic_id):
+        """Record the neutron port of a NETH nic in the switch table so it
+        can be mapped back to its pcif when the interface is detached."""
+        for rec in self._NetDbOperator.switch_select_record_for_userid(userid):
+            if (rec['interface'] or '').upper() == pcif.upper():
+                return
+        self._NetDbOperator.switch_add_record(userid, pcif, port=nic_id,
+                                              comments=PCIF_NIC_MARKER)
 
     def get_pcif_list(self):
         LOG.info("Querying PCIF list via vmcp")
