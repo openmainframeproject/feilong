@@ -28,7 +28,32 @@ New features to be released with Feilong 1.6.7 (not yet released):
 * Guest creation: ``logon_by``, comments in the user directory, custom CPU
   share; DHCP for network interfaces.
 
-* RHEL 10, Ubuntu 24.04 and 25 support.
+* RHEL 10, SLES 16, Ubuntu 24.04 and 26.04 support. The network of RHEL 9
+  and later and of SLES 16 is configured with NetworkManager keyfiles.
+
+* RHEL 6, SLES 11, Ubuntu 16.04 and Ubuntu 25 are no longer supported. The
+  REST API rejects their ``os_version`` values (``rhel6.x``, ``redhat6.x``,
+  ``sles11.x``, ``suse11.x``, ``ubuntu16.x``, ``ubuntu25.x``) with HTTP 400
+  "Validation error", and the SDK raises ``ZVMException: Can not handle os``
+  for images and guests already registered with these values.
+
+* Network configuration changes:
+
+  * RHEL 9 and later, SLES 16: the interfaces are configured with
+    NetworkManager keyfiles, and the qeth devices with ``chzdev``, which the
+    images must provide (s390utils-core on RHEL, s390-tools on SLES). On
+    RHEL 9, the ifcfg files written by former versions of Feilong are
+    removed when the network is configured again or an interface is deleted.
+    IPv6 addresses are configured automatically (SLAAC, or DHCPv6 if the
+    router asks for it): with the former ifcfg files, RHEL guests had no
+    IPv6 configuration.
+
+  * Ubuntu: the default route is set with ``routes:`` instead of the
+    deprecated ``gateway4``, and only on the first interface, as with the
+    other distributions.
+
+  * The images need the s390 tools used by zvmguestconfigure (``vmur``,
+    ``chccwdev``), see :doc:`makeimage`.
 
 * Image checksums use SHA-512 instead of MD5.
 

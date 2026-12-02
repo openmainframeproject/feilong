@@ -3160,12 +3160,12 @@ class SDKSMTClientTestCases(base.SDKTestCase):
                           image_add_record, rename):
         image_name = 'testimage'
         url = 'file:///tmp/testdummyimg'
-        image_meta = {'os_version': 'rhel6.5',
+        image_meta = {'os_version': 'rhel8.9',
                       'checksum': _SHA512}
-        import_image_fpath = '/home/netboot/rhel6.5/testimage/testdummyimg'
-        final_image_fpath = '/home/netboot/rhel6.5/testimage/0100'
+        import_image_fpath = '/home/netboot/rhel8.9/testimage/testdummyimg'
+        final_image_fpath = '/home/netboot/rhel8.9/testimage/0100'
         image_query.return_value = []
-        create_path.return_value = '/home/netboot/rhel6.5/testimage'
+        create_path.return_value = '/home/netboot/rhel8.9/testimage'
         get_checksum.return_value = _SHA512
         disk_size_units.return_value = '3338:CYL'
         image_size.return_value = '512000'
@@ -3178,7 +3178,7 @@ class SDKSMTClientTestCases(base.SDKTestCase):
         disk_size_units.assert_called_once_with(final_image_fpath)
         image_size.assert_called_once_with(final_image_fpath)
         image_add_record.assert_called_once_with(image_name,
-                                    'rhel6.5',
+                                    'rhel8.9',
                                     _SHA512,
                                     '3338:CYL',
                                     '512000',
@@ -3231,9 +3231,9 @@ class SDKSMTClientTestCases(base.SDKTestCase):
                                               get_image_path):
         image_name = 'testimage'
         url = 'file:///tmp/testdummyimg'
-        image_meta = {'os_version': 'rhel6.5',
+        image_meta = {'os_version': 'rhel8.9',
                       'checksum': _SHA512}
-        image_query.return_value = [(u'testimage', u'rhel6.5',
+        image_query.return_value = [(u'testimage', u'rhel8.9',
             _SHA512,
             u'3338:CYL', u'5120000', u'netboot', None)]
         self.assertRaises(exception.SDKImageOperationError,
@@ -3249,7 +3249,7 @@ class SDKSMTClientTestCases(base.SDKTestCase):
                                           get_checksum):
         image_name = 'testimage'
         url = 'file:///tmp/testdummyimg'
-        image_meta = {'os_version': 'rhel6.5',
+        image_meta = {'os_version': 'rhel8.9',
                       'checksum': _SHA512}
         image_query.return_value = []
         get_checksum.return_value = _SHA512_ALT
@@ -3279,12 +3279,12 @@ class SDKSMTClientTestCases(base.SDKTestCase):
                       '17a81a538327af927da3e')
         image_name = 'testimage'
         url = 'file:///tmp/testdummyimg'
-        image_meta = {'os_version': 'rhel6.5',
+        image_meta = {'os_version': 'rhel8.9',
                       'os_hash_algo': 'sha512',
                       'os_hash_value': sha512_val}
-        import_image_fpath = '/home/netboot/rhel6.5/testimage/testdummyimg'
+        import_image_fpath = '/home/netboot/rhel8.9/testimage/testdummyimg'
         image_query.return_value = []
-        create_path.return_value = '/home/netboot/rhel6.5/testimage'
+        create_path.return_value = '/home/netboot/rhel8.9/testimage'
         get_checksum.return_value = sha512_val
         disk_size_units.return_value = '3338:CYL'
         image_size.return_value = '512000'
@@ -3296,7 +3296,7 @@ class SDKSMTClientTestCases(base.SDKTestCase):
             call(import_image_fpath, algo='sha512'),
         ])
         image_add_record.assert_called_once_with(
-            image_name, 'rhel6.5', sha512_val,
+            image_name, 'rhel8.9', sha512_val,
             '3338:CYL', '512000', 'rootonly', comments=None)
 
     @mock.patch.object(os, 'rename')
@@ -3321,12 +3321,12 @@ class SDKSMTClientTestCases(base.SDKTestCase):
         sha256_val = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
         image_name = 'testimage'
         url = 'file:///tmp/testdummyimg'
-        image_meta = {'os_version': 'rhel6.5',
+        image_meta = {'os_version': 'rhel8.9',
                       'os_hash_algo': 'sha256',
                       'os_hash_value': sha256_val}
-        import_image_fpath = '/home/netboot/rhel6.5/testimage/testdummyimg'
+        import_image_fpath = '/home/netboot/rhel8.9/testimage/testdummyimg'
         image_query.return_value = []
-        create_path.return_value = '/home/netboot/rhel6.5/testimage'
+        create_path.return_value = '/home/netboot/rhel8.9/testimage'
 
         def checksum_side_effect(fpath, algo='sha512'):
             return sha256_val if algo == 'sha256' else sha512_val
@@ -3342,7 +3342,7 @@ class SDKSMTClientTestCases(base.SDKTestCase):
         ])
         # DB record stores SHA-512, not the Glance SHA-256 value
         image_add_record.assert_called_once_with(
-            image_name, 'rhel6.5', sha512_val,
+            image_name, 'rhel8.9', sha512_val,
             '3338:CYL', '512000', 'rootonly', comments=None)
 
     @mock.patch.object(smtclient.SMTClient, '_get_checksum')
@@ -3358,7 +3358,7 @@ class SDKSMTClientTestCases(base.SDKTestCase):
         sha256_val = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
         image_name = 'testimage'
         url = 'file:///tmp/testdummyimg'
-        image_meta = {'os_version': 'rhel6.5',
+        image_meta = {'os_version': 'rhel8.9',
                       'os_hash_algo': 'sha256',
                       'os_hash_value': sha256_val}
         image_query.return_value = []
@@ -3377,7 +3377,7 @@ class SDKSMTClientTestCases(base.SDKTestCase):
         image_name = 'testimage'
         url = 'file:///tmp/testdummyimg'
         image_meta = {
-            'os_version': 'rhel6.5',
+            'os_version': 'rhel8.9',
             'checksum': _SHA512,
         }
         image_query.return_value = []
@@ -3396,7 +3396,7 @@ class SDKSMTClientTestCases(base.SDKTestCase):
         image_name = 'testimage'
         url = 'file:///tmp/testdummyimg'
         image_meta = {
-            'os_version': 'rhel6.5',
+            'os_version': 'rhel8.9',
             'md5sum': 'c73ce117eef8077c3420bfc8f473ac2f',
         }
         image_query.return_value = []
@@ -3507,7 +3507,7 @@ class SDKSMTClientTestCases(base.SDKTestCase):
         remote_host = 'nova@9.x.x.x'
         image_query.return_value = [
             {'imagename': u'testimage',
-             'imageosdistro': u'rhel6.5',
+             'imageosdistro': u'rhel8.9',
              'checksum': _SHA512,
              'disk_size_units': u'3338:CYL',
              'image_size_in_bytes': u'5120000',
@@ -3516,7 +3516,7 @@ class SDKSMTClientTestCases(base.SDKTestCase):
         expect_return = {
             'image_name': u'testimage',
             'image_path': u'file:///path/to/exported/image',
-            'os_version': u'rhel6.5',
+            'os_version': u'rhel8.9',
             'checksum': _SHA512,
             'comments': None
         }
@@ -3784,14 +3784,13 @@ class SDKSMTClientTestCases(base.SDKTestCase):
         self.assertEqual(result, 'rhel7.0')
 
     @mock.patch.object(smtclient.SMTClient, 'execute_cmd')
-    def test_guest_capture_get_os_version_rhel67_sles11(self, execcmd):
+    def test_guest_capture_get_os_version_no_os_release(self, execcmd):
+        """Legacy release files alone are no longer parsed."""
         userid = 'fakeid'
         execcmd.side_effect = [['/etc/redhat-release',
-                                '/etc/system-release'],
-                               ['Red Hat Enterprise Linux Server release 6.7'
-                                ' (Santiago)']]
+                                '/etc/system-release']]
         result = self._smtclient.guest_get_os_version(userid)
-        self.assertEqual(result, 'rhel6.7')
+        self.assertEqual(result, 'NA')
 
     @mock.patch.object(smtclient.SMTClient, 'execute_cmd')
     def test_guest_capture_get_os_version_ubuntu(self, execcmd):
@@ -3799,18 +3798,18 @@ class SDKSMTClientTestCases(base.SDKTestCase):
         execcmd.side_effect = [['/etc/lsb-release',
                                 '/etc/os-release'],
                                ['NAME="Ubuntu"',
-                                'VERSION="16.04 (Xenial Xerus)"',
+                                'VERSION="24.04 LTS (Noble Numbat)"',
                                 'ID=ubuntu',
                                 'ID_LIKE=debian',
-                                'PRETTY_NAME="Ubuntu 16.04"',
-                                'VERSION_ID="16.04"',
+                                'PRETTY_NAME="Ubuntu 24.04 LTS"',
+                                'VERSION_ID="24.04"',
                                 'HOME_URL="http://www.ubuntu.com/"',
                                 'SUPPORT_URL="http://help.ubuntu.com/"',
                                 'BUG_REPORT_URL="http://bugs.launchpad.net'
                                 '/ubuntu/"',
-                                'UBUNTU_CODENAME=xenial']]
+                                'UBUNTU_CODENAME=noble']]
         result = self._smtclient.guest_get_os_version(userid)
-        self.assertEqual(result, 'ubuntu16.04')
+        self.assertEqual(result, 'ubuntu24.04')
 
     @mock.patch.object(database.GuestDbOperator,
                        'get_guest_metadata_with_userid')
