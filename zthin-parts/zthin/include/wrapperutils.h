@@ -110,3 +110,5 @@ void printSmapiDescriptionAndLogError(const char * class, int rc, int rs, struct
 
 /* Define the number of times to retry a sleep loop for asynch recheck */
 #define SLEEP_ASYNCH_RETRIES 12
+
+int queryAsyncOperation(char* image, int operationId, char * apiName, struct _vmApiInternalContext *vmapiContextP, char * statusString);
