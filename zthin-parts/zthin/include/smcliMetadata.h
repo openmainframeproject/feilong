@@ -24,6 +24,9 @@
 int metadataDelete(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
 int metadataGet(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
 int metadataSet(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
+int smMetadataDelete(struct _vmApiInternalContext* vmapiContextP, char * userid,
+    int passwordLength, char * password, char * targetIdentifier, char * keywordlist,
+    vmApiMetadataDeleteOutput ** outData);
 int metadataSpaceQuery(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
 
 #endif /* SMCLIMETADATA_H_ */

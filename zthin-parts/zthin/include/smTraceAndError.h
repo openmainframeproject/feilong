@@ -155,4 +155,11 @@ TRACE_START(_context_, _tracearea_, TRACELEVEL_FLOW); \
     logLine(_context_ , LOGLINE_DEBUG, _line_);  \
 }
 
+struct _vmApiInternalContext;
+void errorLog(struct _vmApiInternalContext* vmapiContextP, const char * functionName, const char * lineNumber, int aRc,
+        int aReason, const char* aLineP);
+void errorLine(struct _vmApiInternalContext* vmapiContextP, const char* aLineP);
+void logLine(struct _vmApiInternalContext* vmapiContextP, char aSeverity, const char* aLineP);
+void outputLine(struct _vmApiInternalContext* vmapiContextP, const char* aLineP, int aLogFlag);
+
 #endif

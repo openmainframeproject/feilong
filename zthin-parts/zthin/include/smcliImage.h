@@ -73,6 +73,8 @@ int imageVolumeSpaceDefineDM(int argC, char* argV[], struct _vmApiInternalContex
 int imageVolumeSpaceDefineExtendedDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
 int imageVolumeSpaceQueryDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
 int imageVolumeSpaceQueryExtendedDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
+int imageConsoleGet(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
+int imagePause(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
 int imageVolumeSpaceRemoveDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
 
 #endif /* SMCLIIMAGE_H_ */
