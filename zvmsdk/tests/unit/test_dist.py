@@ -23,6 +23,19 @@ from zvmsdk import smtclient
 from zvmsdk.tests.unit import base
 
 
+class ChzdevTestCase(base.SDKTestCase):
+
+    def test_chzdev_qeth_enable(self):
+        # chzdev cannot set layer2 on an online device: for a device that
+        # is already online, only the persistent configuration is written
+        self.assertEqual(
+            'if [ "$(cat /sys/bus/ccw/devices/0.0.0ffe/online 2> /dev/null)"'
+            ' = 1 ]; then '
+            'chzdev -p -e qeth 0.0.0ffe:0.0.0fff:0.0.1000 layer2=1; else '
+            'chzdev -e qeth 0.0.0ffe:0.0.0fff:0.0.1000 layer2=1; fi\n',
+            dist._chzdev_qeth_enable('0FFE', '0FFF', '1000'))
+
+
 class RHEL7TestCase(base.SDKTestCase):
 
     @classmethod
@@ -347,6 +360,18 @@ class RHCOS4TestCase(base.SDKTestCase):
         self.assertEqual(res, "10.10.0.217::10.10.0.1:24:FakeID:enc1000:none:"
                               "10.10.0.250:10.10.0.51;1000")
 
+    def test_create_coreos_parameter_no_mtu(self):
+        # the MTU is optional: without it, the parameter used to fail with
+        # KeyError, and the deployment with "No such file" (fixed_ip_param)
+        network_info = [{'nic_vdev': '1000',
+                         'ip_addr': '10.10.0.217',
+                         'gateway_addr': '10.10.0.1',
+                         'dns_addr': ['10.10.0.250'],
+                         'cidr': '10.10.0.0/24'}]
+        res = self.linux_dist.create_coreos_parameter(network_info, "FakeID")
+        self.assertEqual(res, "10.10.0.217::10.10.0.1:24:FakeID:enc1000:none:"
+                              "10.10.0.250:;1500")
+
     @mock.patch.object(smtclient.SMTClient, 'get_guest_path')
     def test_read_coreos_parameter(self, guest_path):
         guest_path.return_value = "/tmp/FakeID"
@@ -519,6 +544,71 @@ class UbuntuVersionsTestCase(base.SDKTestCase):
             linux_dist = dist_manager.get_linux_dist(os_version)
             self.assertIs(linux_dist, cls)
             self.assertTrue(issubclass(linux_dist, dist.LinuxNetplanDist))
+
+
+class NetplanDHCPTestCase(base.SDKTestCase):
+    """netplan: DHCP and interfaces without MTU"""
+
+    def _config(self, guest_networks):
+        linux_dist = dist.LinuxDistManager().get_linux_dist('ubuntu24')()
+        net_conf_files = linux_dist.create_network_configuration_files(
+            '/etc/netplan/', guest_networks, True, active=False)[0]
+        return net_conf_files[0][1]['network']['ethernets']
+
+    def test_dhcp(self):
+        ethernets = self._config([{'method': 'dhcp', 'nic_vdev': '1000',
+                                   'mac_addr': '02:00:00:ab:cd:ef'}])
+        self.assertEqual({'enc1000': {'dhcp4': True}}, ethernets)
+
+    def test_dhcp_with_mtu(self):
+        ethernets = self._config([{'method': 'dhcp', 'nic_vdev': '1000',
+                                   'mtu': 1500}])
+        self.assertEqual({'enc1000': {'dhcp4': True, 'mtu': '1500'}},
+                         ethernets)
+
+    def test_static_without_mtu(self):
+        ethernets = self._config([{'ip_addr': '192.168.95.10',
+                                   'cidr': '192.168.95.0/24',
+                                   'nic_vdev': '1000'}])
+        self.assertEqual({'enc1000': {'addresses': ['192.168.95.10/24']}},
+                         ethernets)
+
+
+class NetplanBootTestCase(base.SDKTestCase):
+    """netplan: first boot and mode of the configuration file"""
+
+    def setUp(self):
+        super(NetplanBootTestCase, self).setUp()
+        self.linux_dist = dist.LinuxDistManager().get_linux_dist(
+            'ubuntu26.04')()
+
+    def test_no_netplan_apply_before_networkd(self):
+        contents = self.linux_dist.get_znetconfig_contents()
+        self.assertIn('if systemctl -q is-active systemd-networkd; then\n'
+                      '  netplan apply\n'
+                      'else\n'
+                      '  netplan generate\n'
+                      'fi\n', contents)
+
+    def test_configuration_file_mode(self):
+        clean_cmd = self.linux_dist.create_network_configuration_files(
+            '/etc/netplan/', [{'method': 'dhcp', 'nic_vdev': '1000'}],
+            True, active=False)[2]
+        self.assertEqual(
+            '\nrm -f /etc/netplan/*.yaml\n'
+            'install -m 600 /dev/null '
+            '/etc/netplan/00-zvmguestconfigure-config.yaml\n',
+            clean_cmd)
+
+    def test_qeth_devices_persistent(self):
+        cmd_strings = self.linux_dist.create_network_configuration_files(
+            '/etc/netplan/', [{'method': 'dhcp', 'nic_vdev': '1000'},
+                              {'method': 'dhcp', 'nic_vdev': '0FFE'}],
+            True, active=False)[1]
+        self.assertEqual(
+            dist._chzdev_qeth_enable('1000', '1001', '1002') +
+            dist._chzdev_qeth_enable('0ffe', '0fff', '1000'),
+            cmd_strings)
 
 
 class UBUNTU20TestCase(base.SDKTestCase):
@@ -748,8 +838,8 @@ class NetworkManagerTestCase(base.SDKTestCase):
         self.assertNotIn('mtu=', net_conf_files[1][1])
         # qeth devices are configured persistently
         self.assertEqual(
-            'chzdev -e qeth 0.0.1000:0.0.1001:0.0.1002 layer2=1\n'
-            'chzdev -e qeth 0.0.1003:0.0.1004:0.0.1005 layer2=1\n',
+            dist._chzdev_qeth_enable('1000', '1001', '1002') +
+            dist._chzdev_qeth_enable('1003', '1004', '1005'),
             net_conf_cmds)
         # old keyfiles are removed, new ones are created with mode 0600
         self.assertEqual(
@@ -865,3 +955,52 @@ class OSVersionSchemaTestCase(base.SDKTestCase):
                            'ubuntu16.04', 'ubuntu25.04', 'ubuntu25.10',
                            'debian12'):
             self.assertFalse(self._valid(os_version), os_version)
+
+
+class SLES15ZnetconfigTestCase(base.SDKTestCase):
+    """get_znetconfig_contents() without a previous configuration"""
+
+    def test_get_znetconfig_contents_on_deletion(self):
+        # delete_network_configuration() calls it on a fresh instance
+        sles15_dist = dist.LinuxDistManager().get_linux_dist('sles15')()
+        contents = sles15_dist.get_znetconfig_contents()
+        self.assertIn('wicked ifreload all', contents)
+        # the DNS configuration of the guest is not touched
+        self.assertNotIn('NETCONFIG_DNS_STATIC_SERVERS', contents)
+
+    def test_get_znetconfig_contents_without_dns(self):
+        sles15_dist = dist.LinuxDistManager().get_linux_dist('sles15')()
+        sles15_dist.create_network_configuration_files(
+            '/tmp/x', [{'ip_addr': '192.168.95.10',
+                        'cidr': '192.168.95.0/24',
+                        'nic_vdev': '1000'}], True)
+        contents = sles15_dist.get_znetconfig_contents()
+        self.assertIn("sed -i '/^\\s*NETCONFIG_DNS_STATIC_SERVERS=\"/d'",
+                      contents)
+        self.assertNotIn('echo', contents)
+
+
+class ResolvConfTestCase(base.SDKTestCase):
+    """/etc/resolv.conf written by the per-interface mechanisms"""
+
+    guest_networks = [{'ip_addr': '192.168.95.10', 'cidr': '192.168.95.0/24',
+                       'dns_addr': ['9.0.2.1', '9.0.3.1'], 'nic_vdev': '1000'},
+                      {'ip_addr': '192.168.96.11', 'cidr': '192.168.96.0/24',
+                       'dns_addr': ['9.0.2.1', '9.0.4.1'], 'nic_vdev': '1003'}]
+
+    def _files(self, os_version):
+        linux_dist = dist.LinuxDistManager().get_linux_dist(os_version)()
+        net_conf_files = linux_dist.create_network_configuration_files(
+            '/tmp/x', self.guest_networks, True, active=False)[0]
+        return dict(net_conf_files)
+
+    def test_each_server_once(self):
+        for os_version in ('rhel8', 'sles15'):
+            self.assertEqual('nameserver 9.0.2.1\n'
+                             'nameserver 9.0.3.1\n'
+                             'nameserver 9.0.4.1\n',
+                             self._files(os_version)['/etc/resolv.conf'])
+
+    def test_not_written_with_networkmanager(self):
+        for os_version in ('rhel9', 'rhel10', 'sles16'):
+            self.assertNotIn('/etc/resolv.conf', self._files(os_version))

@@ -33,6 +33,23 @@ CONF = config.CONF
 LOG = log.LOG
 
 
+def _chzdev_qeth_enable(address_read, address_write, address_data):
+    """Command that configures a qeth device persistently (s390-tools)
+
+    chzdev refuses to set layer2 on an online device, even to its current
+    value, and then does not write the persistent configuration either.
+    The device can already be online, for example when the rd.znet kernel
+    parameter of the image brought it online at boot: then only write
+    the persistent configuration.
+    """
+    read = address_read.lower()
+    device = ('qeth 0.0.%s:0.0.%s:0.0.%s layer2=1' %
+              (read, address_write.lower(), address_data.lower()))
+    return ('if [ "$(cat /sys/bus/ccw/devices/0.0.%s/online 2> /dev/null)"'
+            ' = 1 ]; then chzdev -p -e %s; else chzdev -e %s; fi\n' %
+            (read, device, device))
+
+
 # Kernel parameters and zipl configuration to boot from a SCSI volume
 
 def _rhel_scp_string(root, fcp, wwpn, lun):
@@ -173,12 +190,15 @@ class LinuxDist(object):
                 cmd_strings += cmd_str
             if net_cmd is not None:
                 net_enable_cmd += net_cmd
-            if len(dns_str) > 0:
-                dns_cfg_str += dns_str
+            # the interfaces often share their DNS servers: list each
+            # server only once
+            for line in dns_str.splitlines(True):
+                if line not in dns_cfg_str:
+                    dns_cfg_str += line
             if len(route_str) > 0:
                 route_cfg_str += route_str
 
-        if len(dns_cfg_str) > 0:
+        if len(dns_cfg_str) > 0 and file_name_dns:
             cfg_files.append((file_name_dns, dns_cfg_str))
         cmd_strings = self._append_udev_info(cmd_strings, cfg_files,
                                              file_name_route,
@@ -731,12 +751,12 @@ class LinuxNetworkManagerDist(LinuxDist):
 
     def _get_cmd_str(self, address_read, address_write, address_data):
         # configure the qeth device persistently
-        return ('chzdev -e qeth 0.0.%s:0.0.%s:0.0.%s layer2=1\n' %
-                (address_read.lower(), address_write.lower(),
-                 address_data.lower()))
+        return _chzdev_qeth_enable(address_read, address_write, address_data)
 
     def _get_dns_filename(self):
-        return '/etc/resolv.conf'
+        # the DNS servers are in the keyfiles, and NetworkManager writes
+        # /etc/resolv.conf itself
+        return ''
 
     def _get_udev_configuration(self, device, dev_channel):
         return ''
@@ -863,7 +883,12 @@ class LinuxCoreOSDist(LinuxDist):
                     for dns in vif['dns_addr']:
                         _dns[_index] = dns
                         _index += 1
-            mtu = vif['mtu']
+            # The MTU is optional, as for the other distributions.
+            # TODO: when it is not given, leave it out of the ip= kernel
+            # parameter instead of forcing 1500. unpackdiskimage always
+            # appends ":<mtu>" after "none", and systemd-network-generator
+            # rejects an empty MTU field (see issue #1001)
+            mtu = vif.get('mtu') or '1500'
             # transfor network info and hostname into form of
             # ip=<client-IP>:[<peer>]:<gateway-IP>:<netmask>:<client_hostname>
             # :<interface>:none[:[<dns1>][:<dns2>]];<mtu>
@@ -994,6 +1019,10 @@ class LinuxWickedDist(LinuxDist):
     """
     _static_dns = False
     _volume_template = 'sles'
+    # DNS servers of the interfaces being configured, None if there are none;
+    # not set at all when no interface is being configured (deletion)
+    dns_v4 = None
+    _dns_known = False
 
     def _get_network_file_path(self):
         return '/etc/sysconfig/network/'
@@ -1013,6 +1042,7 @@ class LinuxWickedDist(LinuxDist):
             self.dns_v4 = dns_v4
         else:
             self.dns_v4 = None
+        self._dns_known = True
         return cfg_str
 
     def _get_route_str(self, method, gateway_v4):
@@ -1235,7 +1265,9 @@ class LinuxWickedDist(LinuxDist):
                     'znetconf -R -n',
                     'sleep 2',
                     remove_route]
-        if self._static_dns:
+        # leave the DNS configuration alone when no interface is being
+        # configured, for example when an interface is deleted
+        if self._static_dns and self._dns_known:
             replace_var = 'NETCONFIG_DNS_STATIC_SERVERS'
             replace_file = '/etc/sysconfig/network/config'
             commands.append("sed -i '/^\\s*%s=\"/d' %s" % (replace_var,
@@ -1314,6 +1346,13 @@ class LinuxNetplanDist(LinuxDist):
             device_cfg_str = self._generate_network_configuration(network,
                                     base_vdev)
             device_cfg[device] = device_cfg_str
+            # "znetconf -A" in znetconfig brings the qeth device online for
+            # the current boot only: configure it persistently, or it
+            # disappears at the next reboot
+            cmd_strings += _chzdev_qeth_enable(
+                base_vdev.zfill(4),
+                hex(int(base_vdev, 16) + 1)[2:].zfill(4),
+                hex(int(base_vdev, 16) + 2)[2:].zfill(4))
         # For Ubuntu 20.04 and later, when there are multi NICs,
         # there is still 1 network config yml file, all NICs are
         # written in this file, example is:
@@ -1340,6 +1379,12 @@ class LinuxNetplanDist(LinuxDist):
 
         if first:
             cfg_files.append((network_config_file_name, cfg_str))
+            # netplan warns about configuration files readable by others.
+            # invokeScript.sh writes the file with 'cat >' after clean_cmd,
+            # and 'cat >' keeps the mode of an existing file, so create it as
+            # 0600 first.
+            clean_cmd += ('install -m 600 /dev/null %s\n' %
+                          shlex.quote(network_config_file_name))
         else:
             # TODO: create interface with cmd_strings after VM deployed
             raise Exception('Ubuntu20 is not supported to create interface'
@@ -1376,8 +1421,12 @@ class LinuxNetplanDist(LinuxDist):
             (network['mtu'] is not None)):
             mtu = str(network['mtu'])
 
-        cfg_str = {'addresses': [ip_v4 + '/' + cidr],
-                   'mtu': mtu}
+        if network.get('method') == 'dhcp':
+            cfg_str = {'dhcp4': True}
+        else:
+            cfg_str = {'addresses': [ip_v4 + '/' + cidr]}
+        if mtu:
+            cfg_str['mtu'] = mtu
         if gateway_v4:
             # 'gateway4' is deprecated in newer netplan releases
             cfg_str['routes'] = [{'to': '0.0.0.0/0', 'via': gateway_v4}]
@@ -1465,7 +1514,15 @@ class LinuxNetplanDist(LinuxDist):
                           'udevadm settle',
                           'sleep 2',
                           'znetconf -A',
-                          'netplan apply',
+                          # at first boot, zvmguestconfigure runs before
+                          # systemd-networkd: "netplan apply" would wait for
+                          # systemd-networkd, which waits for
+                          # zvmguestconfigure
+                          'if systemctl -q is-active systemd-networkd; then',
+                          '  netplan apply',
+                          'else',
+                          '  netplan generate',
+                          'fi',
                           'cio_ignore -u'))
 
     def _get_cfg_str(self, device, method, broadcast_v4, gateway_v4, ip_v4,
