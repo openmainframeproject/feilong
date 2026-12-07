@@ -16,6 +16,7 @@
 #    under the License.
 
 import datetime
+import json
 import jwt
 import mock
 import unittest
@@ -1394,6 +1395,40 @@ class HandlersGuestTest(SDKWSGITest):
         mock_create.assert_called_once_with('guest_create_disks',
                                             FAKE_USERID,
                                             disk_list)
+
+    @mock.patch.object(util, 'wsgi_path_item')
+    @mock.patch('zvmconnector.connector.ZVMConnector.send_request')
+    def test_guest_create_disks_missing_pool_returns_404(
+            self, mock_send_request, mock_wsgi_path_item):
+        error_results = {'overallRC': 8, 'rc': 420, 'rs': 8, 'modID': 1,
+                         'output': '',
+                         'errmsg': 'ULGSMC5420E That group, region, or '
+                                   'volume name is not defined'}
+        mock_send_request.return_value = error_results
+        self.req.body = ('{"disk_info": {"disk_list": [{"size": "1g", '
+                         '"disk_pool": "ECKD:notexist"}]}}')
+        mock_wsgi_path_item.return_value = FAKE_USERID
+
+        guest.guest_create_disks(self.req)
+
+        self.assertEqual(404, self.req.response.status)
+        self.assertEqual(error_results, json.loads(self.req.response.body))
+
+    @mock.patch.object(util, 'wsgi_path_item')
+    @mock.patch('zvmconnector.connector.ZVMConnector.send_request')
+    def test_guest_create_disks_other_smt_error_returns_500(
+            self, mock_send_request, mock_wsgi_path_item):
+        error_results = {'overallRC': 8, 'rc': 403, 'rs': 403, 'output': '',
+                         'errmsg': 'unrelated SMT failure'}
+        mock_send_request.return_value = error_results
+        self.req.body = ('{"disk_info": {"disk_list": [{"size": "1g", '
+                         '"disk_pool": "ECKD:poolname"}]}}')
+        mock_wsgi_path_item.return_value = FAKE_USERID
+
+        guest.guest_create_disks(self.req)
+
+        self.assertEqual(500, self.req.response.status)
+        self.assertEqual(error_results, json.loads(self.req.response.body))
 
     @mock.patch('zvmconnector.connector.ZVMConnector.send_request')
     @mock.patch.object(util, 'wsgi_path_item')
