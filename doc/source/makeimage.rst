@@ -65,7 +65,11 @@ sdkserver to make the changes take effect.
      option under zvm section in /etc/zvmsdk/zvmsdk.conf. The recommendation vdev of root
      disk is 0100, this is also the default value.
 
-  d. The root disk should have a single partition
+  d. The root disk should have a single partition. An ECKD root disk may
+     also have a /boot/zipl partition before the root partition, as the SLES
+     images built with KIWI do: the root file system must then be on the last
+     partition, which Feilong extends when the image is deployed to a larger
+     disk. On an FBA root disk, Feilong only extends a single partition
 
   e. Feilong only support deploy an image to a disk larger or equal than
      the source image's root disk size , otherwise, it would result in loss of data.
@@ -155,6 +159,30 @@ steps to install and configure IUCV service.
 
 If above commands execute successfully, you may continue to next steps.
 Otherwise, stop here and re-check the configuration.
+
+**NOTE**: /opt/zthin/bin/IUCV/iucvserv is dynamically linked: it needs a C
+library at least as recent as the one of the system where it was built. Check
+the versions it requires on the BYOL, and the version of the zLinux:
+
+.. code-block:: text
+
+    objdump -T /opt/zthin/bin/IUCV/iucvserv | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+    ldd --version | head -1
+
+If the zLinux has an older C library, for example RHEL 8 (glibc 2.28), SLES 12
+(glibc 2.22) or Ubuntu 20.04 (glibc 2.31) with a BYOL whose iucvserv requires
+glibc 2.34, the IUCV server daemon does not start, and the command of step 3
+fails with "ERROR connecting socket: Connection refused". Build then a
+statically linked iucvserv on the BYOL, and copy it over the iucvserv of the
+IUCV directory before step 2. The build needs gcc and the static C library
+(glibc-devel-static on SLES, glibc-static on RHEL, libc6-dev on Ubuntu):
+
+.. code-block:: text
+
+    gcc -static -s -I <feilong_source>/zthin-parts/zthin/include/IUCV \
+        -o iucvserv <feilong_source>/zthin-parts/zthin/src/IUCV/iucvserver.c
+
+Where: <feilong_source> is a copy of the Feilong source.
 
 
 Configuration of cloud-init in zLinux
@@ -716,6 +744,192 @@ also remove the connection profiles whose name is not
 /etc/NetworkManager/system-connections/: Feilong only replaces the
 profiles it names this way, and a remaining profile would compete with
 them for the same device.
+
+cloud-init has run on the zLinux: it may have written SSH settings that would
+apply to every deployed VM, for example /etc/ssh/sshd_config.d/50-cloud-init.conf
+with ``PasswordAuthentication no`` on Ubuntu. Remove them, unless you want them
+in the image:
+
+.. code-block:: text
+
+    rm -f /etc/ssh/sshd_config.d/50-cloud-init.conf
+
+Also remove the files that the installer leaves behind: they can hold
+passwords or keys. Step 7 of `Alternative: Preparation of the zLinux Offline`_
+lists them.
+
+Alternative: Preparation of the zLinux Offline
+----------------------------------------------
+
+The steps above are done on the running zLinux. You can also do them from
+the BYOL, on the root disk of the zLinux while its userid is logged off. The
+zLinux then does not boot between its installation and its capture, so it
+generates no SSH host keys and no cloud-init state that would have to be
+removed, and the IUCV channel does not need to work before the capture. The installation can then be fully automated (kickstart, AutoYaST,
+Ubuntu autoinstall); it must include the packages listed in
+`Install Linux on z Systems(zLinux) in a Virtual Machine`_, and cloud-init.
+
+The commands below run as root on the BYOL. They assume that the root file
+system of the zLinux is on the first partition of its 0100 disk, that 0200
+is a free virtual address on the BYOL, that the userid of the BYOL is
+OPNCLOUD, and that <feilong_source> is a copy of the Feilong source.
+
+1. Shut down the zLinux and log off its userid. Link its root disk on the
+   BYOL and mount it. The BYOL must be allowed to link the disk in write mode,
+   for example with ``OPTION LNKNOPAS`` in its directory entry:
+
+   .. code-block:: text
+
+       vmcp link <zLinux_userid> 0100 0200 MR
+       chccwdev -e 0.0.0200
+       lsdasd 0.0.0200
+       mount /dev/<dasdX>1 /mnt
+       for d in dev proc sys; do mount --bind /$d /mnt/$d; done
+
+   Where: <dasdX> is the device name that lsdasd shows, for example dasdb.
+
+2. Install the IUCV server. These are the steps of
+   iucvserverdaemoninstaller.sh, without starting the service. For a zLinux
+   with an older C library than the BYOL, copy the statically linked iucvserv
+   instead, see `Installation and Configuration of IUCV service in zLinux`_:
+
+   .. code-block:: text
+
+       cp /opt/zthin/bin/IUCV/iucvserv /mnt/usr/bin/iucvserv
+       cp /opt/zthin/bin/IUCV/iucvserd.service /mnt/usr/lib/systemd/system/
+       echo -n OPNCLOUD > /mnt/etc/iucv_authorized_userid
+
+3. Install zvmguestconfigure, with the service file tailored for the
+   distribution as described in
+   `Configuration of zvmguestconfigure in zLinux`_:
+
+   .. code-block:: text
+
+       sed "s/^authorizedSenders=.*/authorizedSenders='OPNCLOUD'/" \
+           <feilong_source>/tools/share/zvmguestconfigure > /mnt/usr/bin/zvmguestconfigure
+       chmod 755 /mnt/usr/bin/zvmguestconfigure
+       cp <tailored_service_file> /mnt/usr/lib/systemd/system/zvmguestconfigure.service
+
+4. Configure cloud-init as described in
+   `Installation and Configuration of cloud-init`_, in a file of
+   /etc/cloud/cloud.cfg.d/. On Ubuntu, the second command removes the files
+   with which the installer disables cloud-init; on the other distributions,
+   it does nothing:
+
+   .. code-block:: text
+
+       cat > /mnt/etc/cloud/cloud.cfg.d/99-feilong.cfg << EOF
+       datasource_list: [ ConfigDrive, None ]
+       datasource:
+         ConfigDrive:
+           dsmode: local
+       network: {config: disabled}
+       disable_root: false
+       EOF
+       rm -f /mnt/etc/cloud/cloud.cfg.d/99-installer.cfg /mnt/etc/cloud/cloud-init.disabled
+
+5. Enable the services. They cannot be started offline: they start at the
+   first boot of each deployed VM:
+
+   .. code-block:: text
+
+       chroot /mnt systemctl enable iucvserd.service zvmguestconfigure.service \
+           cloud-init-local.service cloud-init.service cloud-config.service cloud-final.service
+
+6. If the zLinux uses SELinux (RHEL, SLES 16), disable it, as required in
+   `Install Linux on z Systems(zLinux) in a Virtual Machine`_:
+
+   .. code-block:: text
+
+       sed -i 's/^SELINUX=.*/SELINUX=disabled/' /mnt/etc/selinux/config
+
+7. Remove the per-instance data, as in `Preparation of the zLinux for Capture`_,
+   and the files that the installer leaves behind: they can hold passwords or
+   keys. On Ubuntu, /etc/netplan/00-installer-config.yaml is the network
+   configuration of the installation, which would compete with the one that
+   Feilong writes:
+
+   .. code-block:: text
+
+       rm -rf /mnt/var/lib/cloud /mnt/etc/ssh/ssh_host_*
+       truncate -s 0 /mnt/etc/machine-id
+       # RHEL
+       rm -rf /mnt/root/anaconda-ks.cfg /mnt/root/original-ks.cfg /mnt/var/log/anaconda
+       # SLES
+       rm -rf /mnt/root/autoinst.xml /mnt/var/adm/autoinstall/cache /mnt/var/adm/autoinstall/logs
+       # Ubuntu
+       rm -rf /mnt/var/log/installer /mnt/etc/netplan/00-installer-config.yaml
+
+   Also remove any SSH key that you used during the installation, and on
+   RHEL 9 and later and SLES 16, the NetworkManager connection profiles
+   described in `Preparation of the zLinux for Capture`_.
+
+8. Unmount and detach the disk:
+
+   .. code-block:: text
+
+       umount -R /mnt
+       chccwdev -d 0.0.0200
+       vmcp detach 0200
+
+Then capture the zLinux as described in
+`Capture the zLinux to Generate the Image`_. As the image was never started,
+deploy it once before you use it, and check that its services started
+(``systemctl --failed``) and that the IUCV channel works
+(``/opt/zthin/bin/IUCV/iucvclnt <userid> date``).
+
+Starting from a SLES Disk Image Built with KIWI
+...............................................
+
+For SLES 15 SP7 and SLES 16, SUSE provides ready-made disk images for ECKD
+disks, built with KIWI, for example
+SLES-16.1-Minimal-Image.s390x-dasd-Cloud-GM2.raw.xz. The "Cloud" variant
+includes cloud-init. Instead of installing the zLinux, you can write such an
+image to its root disk and prepare it offline. The image has two partitions:
+/boot/zipl, then the root file system.
+
+Use a userid with a 0100 ECKD minidisk at least as large as the image, that
+stays logged off: it is never started. Replace step 1 above by:
+
+1. Link the disk, format it, and write the image to it:
+
+   .. code-block:: text
+
+       vmcp link <zLinux_userid> 0100 0200 MR
+       chccwdev -e 0.0.0200
+       lsdasd 0.0.0200
+       dasdfmt -y -b 4096 -d cdl /dev/<dasdX>
+       xz -dc <image>.raw.xz | dd of=/dev/<dasdX> bs=1M iflag=fullblock oflag=direct
+       partprobe /dev/<dasdX>
+
+2. The volume table of contents (VTOC) of the image describes a disk of the
+   size of the image. With SLES 15 SP7, the root partition is then not
+   extended at first boot. Write the VTOC again for this disk, with the same
+   partitions: display them, and note the start and end tracks of the two
+   partitions:
+
+   .. code-block:: text
+
+       fdasd -p /dev/<dasdX>
+       printf '[<start1>,<end1>]\n[<start2>,<end2>]\n' > vtoc.conf
+       fdasd -s -c vtoc.conf /dev/<dasdX>
+       partprobe /dev/<dasdX>
+
+3. Mount the root partition, the second one:
+
+   .. code-block:: text
+
+       mount /dev/<dasdX>2 /mnt
+       for d in dev proc sys; do mount --bind /$d /mnt/$d; done
+
+Then continue with step 2 above. In step 3, use the zvmguestconfigure.service
+file for wicked on SLES 15 and the original one on SLES 16. In step 7, also
+remove the first boot wizard: otherwise the deployed VM displays it on its
+console and waits for an answer:
+
+.. code-block:: text
+
+    rm -f /mnt/var/lib/YaST2/reconfig_system
 
 Capture the zLinux to Generate the Image
 ========================================
