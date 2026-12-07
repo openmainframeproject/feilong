@@ -959,31 +959,31 @@ returned as ``pcif`` by ``GET /host/pcif``, unless both are the same.
   remains in the guest reader and may still be applied at the next boot.
 
 Supported distributions: ``rhel7.x``, ``rhel8.x``,
-``rhel9.x``, ``rhel10.x``, ``sles15.x``, ``ubuntu20.x``, ``ubuntu22.x``,
-``ubuntu24.x`` and ``ubuntu25.x``
+``rhel9.x``, ``rhel10.x``, ``sles15.x``, ``sles16.x``, ``ubuntu20.x``,
+``ubuntu22.x``, ``ubuntu24.x`` and ``ubuntu26.x``
 (all case-insensitive). ``rhcos4.x`` is not supported by
 this API and is rejected before the guest is modified.
 
 .. note::
 
-   ``rhel10.x`` is implemented but has **not been tested** on a real guest.
-   ``rhel6.x``, ``sles11.x``, ``sles12.x`` and ``ubuntu16.x`` are not
-   supported by this API and are not tested. They are not rejected either, so
-   the API does not stop a request for them, and the resulting configuration
-   is not guaranteed to work.
+   ``rhel10.x``, ``sles16.x`` and ``ubuntu26.x`` are implemented but have
+   **not been tested** with NETH interfaces on a real guest.
+   ``sles12.x`` is not supported by this API and is not tested. It is not
+   rejected either, so the API does not stop a request for it, and the
+   resulting configuration is not guaranteed to work.
 
 .. note::
 
    On ``rhel7.x`` and ``rhel8.x`` the configuration is written as an ``ifcfg``
    file in ``/etc/sysconfig/network-scripts/``. ``ifcfg`` files are deprecated
-   on RHEL 9 and no longer read on RHEL 10, so on ``rhel9.x`` and
-   ``rhel10.x`` it is written as a NetworkManager keyfile,
+   on RHEL 9 and no longer read on RHEL 10, so on ``rhel9.x``,
+   ``rhel10.x`` and ``sles16.x`` it is written as a NetworkManager keyfile,
    ``/etc/NetworkManager/system-connections/<interface>.nmconnection``, with
    mode ``0600``.
 
 .. note::
 
-   On SLES, configuring DNS sets ``NETCONFIG_DNS_STATIC_SERVERS`` in
+   On SLES 15, configuring DNS sets ``NETCONFIG_DNS_STATIC_SERVERS`` in
    ``/etc/sysconfig/network/config``, replacing any value set there. It
    therefore changes the DNS servers of the **entire guest**, not only of the
    NETH interface. DNS servers configured for other interfaces through
