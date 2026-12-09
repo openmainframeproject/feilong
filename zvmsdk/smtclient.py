@@ -5065,6 +5065,108 @@ class SMTClient(object):
                 break
         return attrs
 
+    def _vmcp_attach_pcif(self, userid, pcif):
+        """Attach a PCI function to an active guest via vmcp."""
+        rh = ReqHandle(smt=self._smt, captureLogs=False)
+        handler = VMCPHandler(rh)
+        rc = handler.attach_pcif(pcif, userid)
+        if rc != 0:
+            results = rh.results
+            results.pop('logEntries', None)
+            msg = ("Failed to attach pcif %s to guest %s via vmcp. "
+                   "Results: %s" % (pcif, userid, str(results)))
+            LOG.error(msg)
+            raise exception.SDKSMTRequestFailed(results, msg)
+
+    def _vmcp_detach_pcif(self, userid, pcif):
+        """Detach a PCI function from an active guest via vmcp.
+
+        Issues 'FOR <userid> CMD DETACH PCIF <pcif>' from the BYOL, symmetric
+        with _vmcp_attach_pcif.  CP tolerates HCP040E (already detached).
+        """
+        rh = ReqHandle(smt=self._smt, captureLogs=False)
+        handler = VMCPHandler(rh)
+        rc = handler.detach_pcif(pcif, userid)
+        if rc != 0:
+            results = rh.results
+            results.pop('logEntries', None)
+            msg = ("Failed to detach pcif %s from guest %s via vmcp. "
+                   "Results: %s" % (pcif, userid, str(results)))
+            LOG.error(msg)
+            raise exception.SDKSMTRequestFailed(results, msg)
+
+    def _update_pcif_in_user_direct(self, userid, pcif, user_direct, attach):
+        """Add/remove the 'COMMAND ATTACH PCIF <fid> * AS <vdev>' statement
+        in the user directory of the guest.
+
+        When a guest is created with "pcif": "<fid>:<vdev>", makeVM writes
+        'COMMAND ATTACH PCIF <fid> * AS <vdev>'.  On a plain attach (no pair)
+        both IDs are the same, so the statement is 'COMMAND ATTACH PCIF
+        <pcif> * AS <pcif>'.  We match on the AS (virtual device) part because
+        that is what the guest-side driver sees and what _vmcp_detach_pcif
+        detaches.  Leading zeros are normalised to 8 hex digits so that '112'
+        and '00000112' refer to the same device.
+        """
+        # Normalise to 8 upper-case hex digits for consistent matching and
+        # for the new directory statement.
+        pcif_norm = pcif.upper().zfill(8)
+        statement = "COMMAND ATTACH PCIF %s * AS %s" % (pcif_norm, pcif_norm)
+        # Match any COMMAND ATTACH PCIF ... AS <vdev> where <vdev> (after AS)
+        # normalises to pcif_norm.  This correctly handles guests created with
+        # a <fid>:<vdev> pair where fid != vdev.
+        pattern = re.compile(
+            r'^COMMAND\s+ATTACH\s+PCIF\s+\S+\s+\*\s+AS\s+(\S+)',
+            re.IGNORECASE)
+        new_direct = []
+        for ent in user_direct:
+            m = pattern.match(ent)
+            if m and m.group(1).upper().zfill(8) == pcif_norm:
+                continue
+            new_direct.append(ent)
+        if attach:
+            # INCLUDE must immediately follow USER (z/VM directory rule), so
+            # skip over any leading USER / INCLUDE statements before inserting
+            # the COMMAND ATTACH PCIF statement alongside any existing COMMAND
+            # statements.
+            idx = 1
+            for i, ent in enumerate(new_direct):
+                kw = ent.split()[0].upper() if ent.split() else ''
+                if kw in ('USER', 'IDENTITY', 'INCLUDE', 'COMMAND'):
+                    idx = i + 1
+                elif kw:
+                    break
+            new_direct.insert(idx, statement)
+        action = "update pcif %s in user directory of '%s'" % (pcif, userid)
+        with zvmutils.log_and_reraise_smt_request_failed(action):
+            self._lock_user_direct(userid)
+            self._replace_user_direct(userid, new_direct)
+
+    def attach_pcif(self, userid, pcif, active=False):
+        """Attach a PCI function to the guest: add it to the user directory
+        and, if active, attach it to the running guest."""
+        if active:
+            self._is_active(userid)
+        user_direct = self.get_user_direct(userid)
+        self._update_pcif_in_user_direct(userid, pcif, user_direct, True)
+        if active:
+            try:
+                self._vmcp_attach_pcif(userid, pcif)
+            except exception.SDKSMTRequestFailed:
+                self._revert_user_direct(userid, user_direct)
+                raise
+        LOG.info("PCIF %s attached to guest %s" % (pcif, userid))
+
+    def detach_pcif(self, userid, pcif, active=False):
+        """Detach a PCI function from the guest: detach it from the running
+        guest if active, then remove it from the user directory."""
+        if active:
+            self._is_active(userid)
+            self._vmcp_detach_pcif(userid, pcif)
+        self._update_pcif_in_user_direct(
+            userid, pcif, self.get_user_direct(userid), False)
+        self.delete_pcif_nic_record(userid, pcif)
+        LOG.info("PCIF %s detached from guest %s" % (pcif, userid))
+
 
 class FilesystemBackend(object):
     @classmethod
