@@ -22,8 +22,8 @@
 
 #include "wrapperutils.h"
 
-int staticimageChangesActivateDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
-int staticimageChangesDeactivateDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
-int staticimageChangesImmediateDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
+int staticImageChangesActivateDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
+int staticImageChangesDeactivateDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
+int staticImageChangesImmediateDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
 
 #endif /* SMCLISTATIC_H_ */

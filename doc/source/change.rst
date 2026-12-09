@@ -65,6 +65,8 @@ New features to be released with Feilong 1.6.7 (not yet released):
   ``smcli System_Processor_Query`` command, the ``refresh_bootmap`` tool
   for boot from volume, and security fixes for buffer overflows.
 
+* zthin builds with GCC 14 and later (C23).
+
 * Many documentation fixes.
 
 Release 1.6.6

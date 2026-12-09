@@ -56,6 +56,7 @@ int virtualNetworkVswitchQueryByteStats(int argC, char* argV[], struct _vmApiInt
 int virtualNetworkVswitchQueryExtended(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
 int virtualNetworkVswitchQueryStats(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
 int virtualNetworkVswitchSet(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
+int virtualNetworkAdapterQueryExtended(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
 int virtualNetworkVswitchSetExtended(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
 
 #endif /* SMCLIVIRTUAL_H_ */
