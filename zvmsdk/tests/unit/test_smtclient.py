@@ -6720,6 +6720,209 @@ class SDKSMTClientTestCases(base.SDKTestCase):
         self.assertRaises(exception.SDKSMTRequestFailed,
                           self._smtclient.get_pcif_list)
 
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    def test_is_pcif_nic(self, select):
+        select.return_value = [
+            {'interface': '1000', 'switch': 'VS1', 'comments': None},
+            {'interface': '00000112', 'switch': 'PCIF', 'comments': 'PCIF'}]
+        self.assertTrue(self._smtclient._is_pcif_nic('USERID1', '00000112'))
+        # the neutron agent may send the interface in lower case
+        select.return_value = [
+            {'interface': '0000011A', 'switch': 'PCIF', 'comments': 'PCIF'}]
+        self.assertTrue(self._smtclient._is_pcif_nic('USERID1', '0000011a'))
+        self.assertFalse(self._smtclient._is_pcif_nic('USERID1', '1000'))
+
+    @mock.patch.object(smtclient.SMTClient, '_uncouple_nic')
+    @mock.patch.object(smtclient.SMTClient, '_couple_nic')
+    @mock.patch.object(smtclient.SMTClient, '_replace_user_direct')
+    @mock.patch.object(smtclient.SMTClient, '_lock_user_direct')
+    @mock.patch.object(smtclient.SMTClient, 'get_user_direct')
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    def test_couple_uncouple_pcif_nic_skipped(self, select, get_direct,
+                                              lock, replace, couple,
+                                              uncouple):
+        # networking-zvm passes the pcif as nic_vdev; coupling must be skipped
+        select.return_value = [
+            {'interface': '00000112', 'switch': 'PCIF', 'comments': 'PCIF'}]
+        self._smtclient.couple_nic_to_vswitch('USERID1', '00000112', 'VS1',
+                                              active=True)
+        self._smtclient.uncouple_nic_from_vswitch('USERID1', '00000112',
+                                                  active=True)
+        get_direct.assert_not_called()
+        lock.assert_not_called()
+        replace.assert_not_called()
+        couple.assert_not_called()
+        uncouple.assert_not_called()
+
+    @mock.patch.object(smtclient.SMTClient, '_uncouple_nic')
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_select_record_for_userid')
+    def test_uncouple_osa_nic_not_skipped(self, select, uncouple):
+        select.return_value = [
+            {'interface': '00000112', 'switch': 'PCIF', 'comments': 'PCIF'},
+            {'interface': '1000', 'switch': 'VS1', 'comments': None}]
+        self._smtclient.uncouple_nic_from_vswitch('USERID1', '1000',
+                                                  active=True)
+        uncouple.assert_called_once_with('USERID1', '1000', active=True)
+
+    # _vmcp_detach_pcif
+    @mock.patch('zvmsdk.smtclient.VMCPHandler')
+    @mock.patch('zvmsdk.smtclient.ReqHandle')
+    def test_vmcp_detach_pcif_success(self, rh_cls, handler_cls):
+        rh_cls.return_value.results = {'overallRC': 0, 'rc': 0, 'rs': 0,
+                                       'logEntries': []}
+        handler_cls.return_value.detach_pcif.return_value = 0
+        self._smtclient._vmcp_detach_pcif('USERID1', '00000112')
+        handler_cls.return_value.detach_pcif.assert_called_once_with(
+            '00000112', 'USERID1')
+
+    @mock.patch('zvmsdk.smtclient.VMCPHandler')
+    @mock.patch('zvmsdk.smtclient.ReqHandle')
+    def test_vmcp_detach_pcif_failure_raises(self, rh_cls, handler_cls):
+        rh_cls.return_value.results = {'overallRC': 8, 'rc': 8, 'rs': 0,
+                                       'logEntries': []}
+        handler_cls.return_value.detach_pcif.return_value = 8
+        self.assertRaises(exception.SDKSMTRequestFailed,
+                          self._smtclient._vmcp_detach_pcif,
+                          'USERID1', '00000112')
+
+    # _update_pcif_in_user_direct
+    @mock.patch.object(smtclient.SMTClient, '_replace_user_direct')
+    @mock.patch.object(smtclient.SMTClient, '_lock_user_direct')
+    def test_update_pcif_attach_inserts_command_statement(self, lock, replace):
+        user_direct = [
+            'USER TESTVM1 PASS 512M 1G G',
+            'INCLUDE DFLTPROFILE',
+            'NICDEF 1000 TYPE QDIO',
+        ]
+        self._smtclient._update_pcif_in_user_direct(
+            'TESTVM1', '00000112', user_direct, attach=True)
+        new_direct = replace.call_args[0][1]
+        self.assertIn('COMMAND ATTACH PCIF 00000112 * AS 00000112', new_direct)
+        # must be inserted after USER and INCLUDE, not before INCLUDE
+        inc_idx = new_direct.index('INCLUDE DFLTPROFILE')
+        cmd_idx = new_direct.index('COMMAND ATTACH PCIF 00000112 * AS 00000112')
+        self.assertGreater(cmd_idx, inc_idx)
+
+    @mock.patch.object(smtclient.SMTClient, '_replace_user_direct')
+    @mock.patch.object(smtclient.SMTClient, '_lock_user_direct')
+    def test_update_pcif_detach_removes_statement(self, lock, replace):
+        user_direct = [
+            'USER TESTVM1 PASS 512M 1G G',
+            'INCLUDE DFLTPROFILE',
+            'COMMAND ATTACH PCIF 00000112 * AS 00000112',
+            'NICDEF 1000 TYPE QDIO',
+        ]
+        self._smtclient._update_pcif_in_user_direct(
+            'TESTVM1', '00000112', user_direct, attach=False)
+        new_direct = replace.call_args[0][1]
+        self.assertNotIn('COMMAND ATTACH PCIF 00000112 * AS 00000112',
+                         new_direct)
+        self.assertIn('NICDEF 1000 TYPE QDIO', new_direct)
+
+    @mock.patch.object(smtclient.SMTClient, '_replace_user_direct')
+    @mock.patch.object(smtclient.SMTClient, '_lock_user_direct')
+    def test_update_pcif_matches_on_as_vdev_not_fid(self, lock, replace):
+        # guest created with fid:vdev pair — fid (00000110) != vdev (00000112)
+        # detach passes the vdev; must remove the statement regardless
+        user_direct = [
+            'USER TESTVM1 PASS 512M 1G G',
+            'COMMAND ATTACH PCIF 00000110 * AS 00000112',
+        ]
+        self._smtclient._update_pcif_in_user_direct(
+            'TESTVM1', '00000112', user_direct, attach=False)
+        new_direct = replace.call_args[0][1]
+        self.assertNotIn('COMMAND ATTACH PCIF 00000110 * AS 00000112',
+                         new_direct)
+
+    @mock.patch.object(smtclient.SMTClient, '_replace_user_direct')
+    @mock.patch.object(smtclient.SMTClient, '_lock_user_direct')
+    def test_update_pcif_normalises_leading_zeros(self, lock, replace):
+        # '112' and '00000112' refer to the same device
+        user_direct = [
+            'USER TESTVM1 PASS 512M 1G G',
+            'COMMAND ATTACH PCIF 00000112 * AS 00000112',
+        ]
+        self._smtclient._update_pcif_in_user_direct(
+            'TESTVM1', '112', user_direct, attach=False)
+        new_direct = replace.call_args[0][1]
+        self.assertNotIn('COMMAND ATTACH PCIF 00000112 * AS 00000112',
+                         new_direct)
+
+    # attach_pcif
+    @mock.patch.object(smtclient.SMTClient, '_vmcp_attach_pcif')
+    @mock.patch.object(smtclient.SMTClient, '_update_pcif_in_user_direct')
+    @mock.patch.object(smtclient.SMTClient, 'get_user_direct')
+    def test_attach_pcif_inactive_updates_directory(self, get_direct,
+                                                    update_direct,
+                                                    vmcp_attach):
+        fake_direct = ['USER TESTVM1 PASS 512M 1G G']
+        get_direct.return_value = fake_direct
+        self._smtclient.attach_pcif('TESTVM1', '00000112', active=False)
+        update_direct.assert_called_once_with(
+            'TESTVM1', '00000112', fake_direct, True)
+        vmcp_attach.assert_not_called()
+
+    @mock.patch.object(smtclient.SMTClient, '_vmcp_attach_pcif')
+    @mock.patch.object(smtclient.SMTClient, '_update_pcif_in_user_direct')
+    @mock.patch.object(smtclient.SMTClient, 'get_user_direct')
+    @mock.patch.object(smtclient.SMTClient, '_is_active')
+    def test_attach_pcif_active_calls_vmcp(self, is_active, get_direct,
+                                           update_direct, vmcp_attach):
+        fake_direct = ['USER TESTVM1 PASS 512M 1G G']
+        get_direct.return_value = fake_direct
+        self._smtclient.attach_pcif('TESTVM1', '00000112', active=True)
+        vmcp_attach.assert_called_once_with('TESTVM1', '00000112')
+
+    @mock.patch.object(smtclient.SMTClient, '_revert_user_direct')
+    @mock.patch.object(smtclient.SMTClient, '_vmcp_attach_pcif')
+    @mock.patch.object(smtclient.SMTClient, '_update_pcif_in_user_direct')
+    @mock.patch.object(smtclient.SMTClient, 'get_user_direct')
+    @mock.patch.object(smtclient.SMTClient, '_is_active')
+    def test_attach_pcif_reverts_directory_on_vmcp_failure(
+            self, is_active, get_direct, update_direct, vmcp_attach, revert):
+        fake_direct = ['USER TESTVM1 PASS 512M 1G G']
+        get_direct.return_value = fake_direct
+        vmcp_attach.side_effect = exception.SDKSMTRequestFailed(
+            {'overallRC': 1}, 'vmcp failed')
+        self.assertRaises(exception.SDKSMTRequestFailed,
+                          self._smtclient.attach_pcif,
+                          'TESTVM1', '00000112', active=True)
+        revert.assert_called_once_with('TESTVM1', fake_direct)
+
+    # detach_pcif
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_delete_record_for_nic')
+    @mock.patch.object(smtclient.SMTClient, '_update_pcif_in_user_direct')
+    @mock.patch.object(smtclient.SMTClient, 'get_user_direct')
+    @mock.patch.object(smtclient.SMTClient, '_vmcp_detach_pcif')
+    @mock.patch.object(smtclient.SMTClient, '_is_active')
+    def test_detach_pcif_active(self, is_active, vmcp_detach, get_direct,
+                                update_direct, delete_record):
+        fake_direct = ['USER TESTVM1 PASS 512M 1G G',
+                       'COMMAND ATTACH PCIF 00000112 * AS 00000112']
+        get_direct.return_value = fake_direct
+        self._smtclient.detach_pcif('TESTVM1', '00000112', active=True)
+        vmcp_detach.assert_called_once_with('TESTVM1', '00000112')
+        update_direct.assert_called_once_with(
+            'TESTVM1', '00000112', fake_direct, False)
+        delete_record.assert_called_once_with('TESTVM1', '00000112')
+
+    @mock.patch.object(database.NetworkDbOperator,
+                       'switch_delete_record_for_nic')
+    @mock.patch.object(smtclient.SMTClient, '_update_pcif_in_user_direct')
+    @mock.patch.object(smtclient.SMTClient, 'get_user_direct')
+    @mock.patch.object(smtclient.SMTClient, '_vmcp_detach_pcif')
+    def test_detach_pcif_inactive_skips_vmcp(
+            self, vmcp_detach, get_direct, update_direct, delete_record):
+        get_direct.return_value = ['USER TESTVM1 PASS 512M 1G G']
+        self._smtclient.detach_pcif('TESTVM1', '00000112', active=False)
+        vmcp_detach.assert_not_called()
+        update_direct.assert_called_once()
+        delete_record.assert_called_once()
+
     @mock.patch('zvmsdk.smtclient.VMCPHandler')
     @mock.patch('zvmsdk.smtclient.ReqHandle')
     @mock.patch('zvmsdk.smtclient.CONF')

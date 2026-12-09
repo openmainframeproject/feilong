@@ -1374,3 +1374,30 @@ class SDKAPITestCase(base.SDKTestCase):
             self.userid, 'rhel7', guest_network, '00000110')
         mock_zdirect.assert_called_once()
         self.assertEqual(result, guest_network)
+
+    @mock.patch("zvmsdk.networkops.NetworkOPS.attach_pcif")
+    def test_guest_attach_pcif(self, attach_pcif):
+        self.api.guest_attach_pcif(self.userid, '00000112', active=True)
+        attach_pcif.assert_called_once_with(self.userid, '00000112',
+                                            active=True)
+
+    @mock.patch("zvmsdk.networkops.NetworkOPS.attach_pcif")
+    def test_guest_attach_pcif_error(self, attach_pcif):
+        attach_pcif.side_effect = exception.SDKInternalError(msg="fake")
+        self.assertRaises(exception.SDKInternalError,
+                          self.api.guest_attach_pcif, self.userid,
+                          '00000112')
+
+    @mock.patch("zvmsdk.networkops.NetworkOPS.zdirect_delete_network_configuration")
+    def test_guest_detach_pcif(self, delete_conf):
+        self.api.guest_detach_pcif(self.userid, 'sles15', '00000112',
+                                   active=True)
+        delete_conf.assert_called_once_with(self.userid, 'sles15',
+                                            '00000112', active=True)
+
+    @mock.patch("zvmsdk.networkops.NetworkOPS.zdirect_delete_network_configuration")
+    def test_guest_detach_pcif_error(self, delete_conf):
+        delete_conf.side_effect = exception.SDKInternalError(msg="fake")
+        self.assertRaises(exception.SDKInternalError,
+                          self.api.guest_detach_pcif, self.userid, 'rhel9',
+                          '00000112')

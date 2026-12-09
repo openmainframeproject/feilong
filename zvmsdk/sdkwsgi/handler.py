@@ -122,6 +122,11 @@ ROUTE_LIST = (
     ('/guests/{userid}/interface/ip', {
         'POST': guest.guest_configure_network_interface_ip,
     }),
+    ('/guests/{userid}/pcif', {
+        'POST': guest.guest_attach_pcif,
+        'DELETE': guest.guest_detach_pcif,
+    }),
+
     ('/guests/{userid}/disks', {
         'POST': guest.guest_create_disks,
         'DELETE': guest.guest_delete_disks,

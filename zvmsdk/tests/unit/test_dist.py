@@ -171,6 +171,11 @@ class RHEL7TestCase(base.SDKTestCase):
         """ RHEL7 """
         pass
 
+    def test_get_neth_configuration_file(self):
+        self.assertEqual(
+            '/etc/sysconfig/network-scripts/ifcfg-enc112',
+            self.linux_dist.get_neth_configuration_file('enc112'))
+
 
 class RHEL8TestCase(base.SDKTestCase):
 
@@ -316,6 +321,11 @@ class RHEL8TestCase(base.SDKTestCase):
                                                 target_filename='sdz',
                                                 is_last_volume=1)
 
+    def test_get_neth_configuration_file(self):
+        self.assertEqual(
+            '/etc/sysconfig/network-scripts/ifcfg-enc112',
+            self.linux_dist.get_neth_configuration_file('enc112'))
+
 
 class RHCOS4TestCase(base.SDKTestCase):
 
@@ -364,6 +374,11 @@ class RHCOS4TestCase(base.SDKTestCase):
         self.assertEqual(param,
                          '10.10.0.217::10.10.0.1:24:FakeID:'
                          'enc1000:none:10.10.0.250:10.10.0.51;1000')
+
+    def test_get_neth_configuration_file(self):
+        self.assertEqual(
+            '',
+            self.linux_dist.get_neth_configuration_file('enc112'))
 
 
 class SLESTestCase(base.SDKTestCase):
@@ -506,6 +521,14 @@ class SLESTestCase(base.SDKTestCase):
                                                 lun='0x0026000000000000',
                                                 target_filename='sdz',
                                                 is_last_volume=1)
+
+    def test_get_neth_configuration_file(self):
+        self.assertEqual(
+            '/etc/sysconfig/network/ifcfg-enc112',
+            self.sles12_dist.get_neth_configuration_file('enc112'))
+        self.assertEqual(
+            '/etc/sysconfig/network/ifcfg-enc112',
+            self.sles15_dist.get_neth_configuration_file('enc112'))
 
 
 class UbuntuVersionsTestCase(base.SDKTestCase):
@@ -681,6 +704,11 @@ class UBUNTU20TestCase(base.SDKTestCase):
                                                 target_filename='sdz',
                                                 is_last_volume=1)
 
+    def test_get_neth_configuration_file(self):
+        self.assertEqual(
+            '/etc/netplan/60-neth-enc112.yaml',
+            self.linux_dist.get_neth_configuration_file('enc112'))
+
 
 class NetworkManagerTestCase(base.SDKTestCase):
     """RHEL 9, RHEL 10 and SLES 16: NetworkManager keyfiles"""
@@ -838,6 +866,11 @@ class NetworkManagerTestCase(base.SDKTestCase):
         # the NETH keyfile is unchanged since #989
         self.assertNotIn('[ipv6]', cfg_str)
         self.assertIn('address1=10.0.0.5/24,10.0.0.1\n', cfg_str)
+
+    def test_get_neth_configuration_file(self):
+        self.assertEqual(
+            '/etc/NetworkManager/system-connections/enc112.nmconnection',
+            self.sles16_dist.get_neth_configuration_file('enc112'))
 
 
 class OSVersionSchemaTestCase(base.SDKTestCase):

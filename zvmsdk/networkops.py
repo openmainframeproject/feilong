@@ -20,6 +20,8 @@ import os
 import shutil
 import tarfile
 import yaml
+import time
+
 
 from zvmsdk import config
 from zvmsdk import dist
@@ -321,6 +323,48 @@ class NetworkOPS(object):
         return self._smtclient.dedicate_OSA(userid, OSA_device, vdev=vdev,
                                              active=active)
 
+    def attach_pcif(self, userid, pcif, active=False):
+        self._smtclient.attach_pcif(userid, pcif, active=active)
+
+    def add_pcif_nic_record(self, userid, pcif, nic_id):
+        self._smtclient.add_pcif_nic_record(userid, pcif, nic_id)
+
+    def zdirect_delete_network_configuration(self, userid, os_version, pcif,
+                                             active=True):
+        """Remove the network configuration of a NETH interface from the
+        guest and detach its PCI function from the guest."""
+        if active:
+            # the interface only exists in the guest while pcif is attached.
+            # Failing to clean the guest must not stop the pcif detach.
+            try:
+                linuxdist = self._dist_manager.get_linux_dist(os_version)()
+                intf_name = self._smtclient.get_neth_interface_info(
+                    userid, pcif)
+                conf_file = linuxdist.get_neth_configuration_file(intf_name)
+                if conf_file:
+                    self._smtclient.execute_cmd(userid,
+                                                'rm -f %s' % conf_file)
+            except exception.SDKBaseException as err:
+                LOG.warning("Failed to remove the network configuration of "
+                            "pcif %s from guest %s, detach it anyway: %s"
+                            % (pcif, userid, err.format_message()))
+        self._smtclient.detach_pcif(userid, pcif, active=active)
+
+    def _wait_for_neth_interface(self, userid, pcif, retries=10, interval=2):
+        """Get the interface name of a freshly attached pcif. The guest needs
+        a few seconds to enumerate the new PCI function, so the interface may
+        not exist yet right after the pcif is attached."""
+        for attempt in range(retries):
+            try:
+                return self._smtclient.get_neth_interface_info(userid, pcif)
+            except exception.SDKSMTRequestFailed as err:
+                if attempt == retries - 1:
+                    raise
+                LOG.info("Interface of pcif %s not ready in guest %s yet "
+                         "(%s/%s): %s" % (pcif, userid, attempt + 1, retries,
+                                          err.format_message()))
+                time.sleep(interval)
+
     def zdirect_network_configuration(self, userid, os_version, pcif, network_info,
                               active=False):
         if self._smtclient.is_rhcos(os_version):
@@ -328,7 +372,7 @@ class NetworkOPS(object):
             raise exception.SDKFunctionNotImplementError(func=func,
                                                          modID='guest')
         linuxdist = self._dist_manager.get_linux_dist(os_version)()
-        intf_name = self._smtclient.get_neth_interface_info(userid, pcif)
+        intf_name = self._wait_for_neth_interface(userid, pcif)
         network_file_path = self._smtclient.get_guest_temp_path(userid)
         fileClass = "X"
         try:
