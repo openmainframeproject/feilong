@@ -22,6 +22,5 @@
 #include "wrapperutils.h"
 
 int ssiQuery(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
-int smSSI_Query(struct _vmApiInternalContext* vmapiContextP, vmApiSSIQueryOutput** outData);
 
 #endif /* SMCLISSI_H_ */

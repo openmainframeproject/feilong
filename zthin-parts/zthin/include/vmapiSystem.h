@@ -447,6 +447,8 @@ static tableLayout System_SCSI_Disk_Delete_Layout = {
 
 int smSystem_Disk_Delete(struct _vmApiInternalContext* vmapiContextP, char * userid, int passwordLength, char * password,
         char* targetIdentifier, int keyValueCount, char ** keyValueArray, vmApiSystemSCSIDiskDeleteOutput** outData);
+int smSystem_SCSI_Disk_Delete(struct _vmApiInternalContext* vmapiContextP, char * userid, int passwordLength, char * password,
+        char* targetIdentifier, int keyValueCount, char ** keyValueArray, vmApiSystemSCSIDiskDeleteOutput** outData);
 
 /* System_SCSI_Disk_Query */
 typedef struct _vmApiSystemSCSIDiskQueryOutput {

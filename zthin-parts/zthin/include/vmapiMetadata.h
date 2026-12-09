@@ -42,6 +42,8 @@ static tableLayout Metadata_Delete_Layout = {
 
 int smMetadata_Delete(struct _vmApiInternalContext* vmapiContextP, char * userid, int passwordLength, char * password,
         char * targetIdentifier, char * keywordlist, vmApiMetadataDeleteOutput ** outData);
+int smMetadataDelete(struct _vmApiInternalContext* vmapiContextP, char * userid, int passwordLength, char * password,
+        char * targetIdentifier, char * keywordlist, vmApiMetadataDeleteOutput ** outData);
 
 /* Metadata_Get */
 typedef struct _vmApiMetadataEntry {

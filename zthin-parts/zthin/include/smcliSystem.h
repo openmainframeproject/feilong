@@ -43,7 +43,5 @@ int systemServiceQuery(int argC, char* argV[], struct _vmApiInternalContext* vma
 int systemShutdown(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
 int systemSpoolUtilizationQuery(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
 int systemWWPNQuery(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP);
-int smSystem_SCSI_Disk_Delete(struct _vmApiInternalContext* vmapiContextP, char * userid, int passwordLength, char * password,
-        char* targetIdentifier, int keyValueCount, char ** keyValueArray, vmApiSystemSCSIDiskDeleteOutput** outData);
 
 #endif /* SMCLISYSTEM_H_ */
