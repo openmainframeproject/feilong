@@ -72,7 +72,7 @@ class SDKServer(object):
     def construct_internal_error(self, msg):
         self.log_error(msg)
         error = returncode.errors['internal']
-        results = error[0]
+        results = dict(error[0])
         results['modID'] = returncode.ModRCs['sdkserver']
         results.update({'rs': 1,
                         'errmsg': error[1][1] % {'msg': msg},
@@ -82,7 +82,7 @@ class SDKServer(object):
     def construct_api_name_error(self, msg):
         self.log_error(msg)
         error = returncode.errors['API']
-        results = error[0]
+        results = dict(error[0])
         results['modID'] = returncode.ModRCs['sdkserver']
         results.update({'rs': 1,
                         'errmsg': error[1][1] % {'msg': msg},
@@ -185,21 +185,23 @@ class SDKServer(object):
                        'rc': 0, 'rs': 0,
                        'errmsg': '',
                        'output': return_data}
-        # Send back the final results
-        try:
-            if results is not None:
-                self.send_results(client, addr, results)
-        except Exception as e:
-            # This should not happen in normal case.
-            # A special case is the server side socket is closed/removed
-            # before the send() action.
-            self.log_error("(%s:%s) %s" % (addr[0], addr[1], repr(e)))
         finally:
-            # Close the connection to make sure the thread socket got
-            # closed even when it got unexpected exceptions.
-            self.log_debug("(%s:%s) Finish handling request, closing "
-                           "socket." % (addr[0], addr[1]))
-            client.close()
+            # Send back the final results, also after the early returns
+            # above
+            try:
+                if results is not None:
+                    self.send_results(client, addr, results)
+            except Exception as e:
+                # This should not happen in normal case.
+                # A special case is the server side socket is closed/removed
+                # before the send() action.
+                self.log_error("(%s:%s) %s" % (addr[0], addr[1], repr(e)))
+            finally:
+                # Close the connection to make sure the thread socket got
+                # closed even when it got unexpected exceptions.
+                self.log_debug("(%s:%s) Finish handling request, closing "
+                               "socket." % (addr[0], addr[1]))
+                client.close()
 
     def worker_loop(self):
         # The worker thread would continuously fetch request from queue
