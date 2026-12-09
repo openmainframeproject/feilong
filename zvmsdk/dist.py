@@ -433,6 +433,13 @@ class LinuxDist(object):
         """delete udev rules file."""
         pass
 
+    def get_neth_configuration_file(self, intf_name):
+        """Get the configuration file of a NETH (PCIF) network interface.
+
+        Return an empty string if the distro has no such per-interface file.
+        """
+        return ''
+
     def get_neth_file_cmd(self, filename):
         """Return shell commands to run before the NETH config file is written.
 
@@ -559,6 +566,10 @@ class LinuxIfcfgDist(LinuxDist):
 
     def _delete_vdev_info(self, vdev):
         return ''
+
+    def get_neth_configuration_file(self, intf_name):
+        return os.path.join(self._get_network_file_path(),
+                            'ifcfg-%s' % intf_name)
 
     def get_neth_cfg(self, network, intf_name):
         """Return (filename, cfg_str) for a NETH ifcfg file (RHEL format)."""
@@ -805,6 +816,9 @@ class LinuxNetworkManagerDist(LinuxDist):
                                            lun)
         return _rhel_zipl_script_lines(image, ramdisk, root, fcp, wwpn, lun)
 
+    def get_neth_configuration_file(self, intf_name):
+        return '%s%s.nmconnection' % (self._NM_KEYFILE_DIR, intf_name)
+
     def get_neth_cfg(self, network, intf_name):
         """Return (filename, cfg_str) for a NETH NetworkManager keyfile."""
         filename = '%s%s.nmconnection' % (self._NM_KEYFILE_DIR, intf_name)
@@ -844,6 +858,10 @@ class LinuxCoreOSDist(LinuxDist):
     """Network configured with the fixed_ip_param kernel parameter
     (Red Hat CoreOS)
     """
+
+    def get_neth_configuration_file(self, intf_name):
+        # CoreOS network is configured by kernel parameters, no file to remove
+        return ''
 
     def create_coreos_parameter(self, network_info, userid=''):
         try:
@@ -1033,6 +1051,10 @@ class LinuxWickedDist(LinuxDist):
 
     def _get_dns_filename(self):
         return '/etc/resolv.conf'
+
+    def get_neth_configuration_file(self, intf_name):
+        return os.path.join(self._get_network_file_path(),
+                            'ifcfg-%s' % intf_name)
 
     def get_neth_cfg(self, network, intf_name):
         """Return (filename, cfg_str) for a NETH ifcfg file (SLES format)."""
@@ -1412,6 +1434,9 @@ class LinuxNetplanDist(LinuxDist):
                                                     network_config_file_name),
                         "fi"))
         return cmd
+
+    def get_neth_configuration_file(self, intf_name):
+        return '/etc/netplan/60-neth-%s.yaml' % intf_name
 
     def get_neth_cfg(self, network, intf_name):
         """Return (filename, cfg_dict) for a NETH config file (Ubuntu20+ Netplan YAML format)."""

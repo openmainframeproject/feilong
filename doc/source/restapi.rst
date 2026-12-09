@@ -1029,6 +1029,90 @@ file ``60-neth-<interface>.yaml``.
   The network configuration dict that was applied, identical to the
   ``guest_network`` object from the request body.
 
+Attach PCI function to guest
+-----------------------------
+
+**POST /guests/{userid}/pcif**
+
+Attach a Network Express (NETH) PCI function to a guest. The function is added
+to the guest's user directory so it is attached automatically at every logon,
+and if the guest is active, it is also attached to the running system.
+
+**Prerequisites**
+
+* z/VM 7.3 or later (or applicable APAR) with Network Express support.
+* The PCI function is free (not attached to any other guest). Query the
+  available functions with ``GET /host/pcif``.
+* The Feilong BYOL has CP privilege class **B** to issue ``ATTACH PCIF``.
+* The guest exists (HTTP 404 is returned otherwise).
+
+**Behavior on failure**
+
+* If the user directory update succeeds but the live ``ATTACH PCIF`` command
+  fails (active attach only), the directory change is automatically reverted.
+
+* Request:
+
+.. restapi_parameters:: parameters.yaml
+
+  - userid: guest_userid
+  - info: pcif_attach_info
+  - pcif: neth_pcif_id
+  - active: active_flag
+
+* Request sample:
+
+.. literalinclude:: ../../zvmsdk/tests/fvt/api_templates/test_guest_attach_pcif.tpl
+   :language: javascript
+
+* Response code:
+
+  HTTP status code 200 on success.
+
+* Response contents:
+
+  No output.
+
+Detach PCI function from guest
+-------------------------------
+
+**DELETE /guests/{userid}/pcif**
+
+Remove the network configuration file of a Network Express (NETH) interface
+from the guest, detach the PCI function from the running guest (if active),
+and remove the ``COMMAND ATTACH PCIF`` statement from the user directory.
+
+.. note::
+
+   With ``active=false`` (the default), the network configuration file cannot
+   be removed from the guest because there is no running guest to reach. The
+   file remains in the guest filesystem until the next manual cleanup or until
+   the next ``POST /guests/{userid}/pcif`` followed by another detach with
+   ``active=true``.
+
+* Request:
+
+.. restapi_parameters:: parameters.yaml
+
+  - userid: guest_userid
+  - info: pcif_detach_info
+  - os_version: guest_os_version
+  - pcif: neth_pcif_id
+  - active: active_flag
+
+* Request sample:
+
+.. literalinclude:: ../../zvmsdk/tests/fvt/api_templates/test_guest_detach_pcif.tpl
+   :language: javascript
+
+* Response code:
+
+  HTTP status code 200 on success.
+
+* Response contents:
+
+  No output.
+
 Start guest
 -----------
 

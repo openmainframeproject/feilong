@@ -2495,7 +2495,49 @@ class SDKAPI(object):
             LOG.error(('Failed to set network configuration file on VM %s') %
                       userid)
             raise
+        # Remember which neutron port uses this pcif so that _is_pcif_nic()
+        # can identify it when the neutron agent calls couple/uncouple, and
+        # so that switch_delete_record_for_nic() cleans it up on detach.
+        if guest_network.get('nic_id'):
+            self._networkops.add_pcif_nic_record(userid, pcif,
+                                                 guest_network['nic_id'])
+        else:
+            LOG.warning("No nic_id given for pcif %s of guest %s, the pcif "
+                        "can not be mapped back from the neutron port, "
+                        "detach by port will not find it." % (pcif, userid))
+
         return guest_network
+
+    @check_guest_exist()
+    def guest_attach_pcif(self, userid, pcif, active=True):
+        """ Attach a PCI function (NETH nic) to the guest: add it to the
+        user directory and, if active, to the running guest. The network
+        configuration is done with guest_configure_network_interface_ip.
+
+        :param str userid: the user id of the guest
+        :param str pcif: the PCI function to attach, e.g. '00000112'
+        :param bool active: whether attach the pcif to the active guest
+        """
+        with zvmutils.log_and_reraise_sdkbase_error(
+                "attach pcif %s to guest %s" % (pcif, userid)):
+            self._networkops.attach_pcif(userid, pcif, active=active)
+
+    @check_guest_exist()
+    def guest_detach_pcif(self, userid, os_version, pcif, active=True):
+        """ Remove the network configuration of the NETH nic from the guest
+        and detach its PCI function from the active guest and the user
+        directory.
+
+        :param str userid: the user id of the guest
+        :param str os_version: operating system version of the guest, used
+               to find the network configuration file to remove
+        :param str pcif: the PCI function to detach, e.g. '00000112'
+        :param bool active: whether detach the pcif from the active guest
+        """
+        with zvmutils.log_and_reraise_sdkbase_error(
+                "detach pcif %s from guest %s" % (pcif, userid)):
+            self._networkops.zdirect_delete_network_configuration(
+                userid, os_version, pcif, active=active)
 
     def guests_get_nic_info(self, userid=None, nic_id=None, vswitch=None):
         """ Retrieve NIC information in the network database according to

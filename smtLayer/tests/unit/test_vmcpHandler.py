@@ -662,6 +662,45 @@ class VMCPHandlerTest(base.SMTTestCase):
             result = self.handler.query_pcif()
         self.assertEqual([], result)
 
+    # attach_pcif
+    @mock.patch.object(VMCPHandler, '_run')
+    def test_attach_pcif_success_returns_zero(self, mock_run):
+        mock_run.return_value = {'overallRC': 0, 'response': ''}
+        rc = self.handler.attach_pcif('00000112', 'TESTVM1')
+        self.assertEqual(0, rc)
+        mock_run.assert_called_once_with(
+            ['attach', 'pcif', '00000112', 'to', 'TESTVM1', 'as', '00000112'])
+
+    @mock.patch.object(VMCPHandler, '_run')
+    def test_attach_pcif_failure_returns_nonzero(self, mock_run):
+        mock_run.return_value = {'overallRC': 8, 'response': ''}
+        rc = self.handler.attach_pcif('00000112', 'TESTVM1')
+        self.assertEqual(8, rc)
+
+    # detach_pcif
+    @mock.patch.object(VMCPHandler, '_run')
+    def test_detach_pcif_success_returns_zero(self, mock_run):
+        mock_run.return_value = {'overallRC': 0, 'response': ''}
+        rc = self.handler.detach_pcif('00000112', 'TESTVM1')
+        self.assertEqual(0, rc)
+        mock_run.assert_called_once_with(
+            ['FOR', 'TESTVM1', 'CMD', 'DETACH', 'PCIF', '00000112'],
+            tolerated=NOT_ATTACHED_PATTERN)
+
+    @mock.patch.object(VMCPHandler, '_run')
+    def test_detach_pcif_already_detached_returns_zero(self, mock_run):
+        # HCP040E (already detached) is tolerated — _run returns rc=0
+        mock_run.return_value = {'overallRC': 0,
+                                 'response': 'HCP040E Device not attached'}
+        rc = self.handler.detach_pcif('00000112', 'TESTVM1')
+        self.assertEqual(0, rc)
+
+    @mock.patch.object(VMCPHandler, '_run')
+    def test_detach_pcif_failure_returns_nonzero(self, mock_run):
+        mock_run.return_value = {'overallRC': 8, 'response': ''}
+        rc = self.handler.detach_pcif('00000112', 'TESTVM1')
+        self.assertEqual(8, rc)
+
     def test_query_storage_success(self):
         output = "STORAGE = 65536M  STANDBY = 0  REMAINDER = 0"
         with self._patch_run(output, rc=0) as mock_run:
