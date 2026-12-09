@@ -273,6 +273,12 @@ errors = {
               2: "File export operation failed"},
              "Operation on file failed"
              ],
+    # Invalid API name (Only used by sdkserver)
+    # 'modID' would be set to ModRC['sdkserver']
+    'API': [{'overallRC': 400, 'modID': None, 'rc': 400},
+            {1: "Invalid API name, '%(msg)s'"},
+            "Invalid API name"
+            ],
     # REST API Request error (Only used by sdkwsgi)
     # 'modID' would be set to ModRC['sdkwsgi']
     'RESTAPI': [{'overallRC': 400, 'modID': ModRCs['sdkwsgi'], 'rc': 400},
