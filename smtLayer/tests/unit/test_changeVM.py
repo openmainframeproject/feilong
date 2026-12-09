@@ -394,3 +394,35 @@ class SMTChangeVMTestCase(base.SMTTestCase):
 
         self.assertEqual(1, changeVM.undedicate(rh))
         self.assertEqual(1, rh.results['overallRC'])
+
+    @patch.object(changeVM, 'invokeSMCLI')
+    @patch.object(changeVM, 'execCmdThruIUCV')
+    @patch.object(changeVM, 'disableEnableDisk')
+    @patch.object(changeVM, 'isLoggedOn')
+    def test_removeDisk_active_disk_not_attached(self, mock_logon,
+                                                 mock_disable, mock_iucv,
+                                                 mock_smcli):
+        """removeDisk() ignores HCP040E from the detach on an active guest"""
+        rh = ReqHandle.ReqHandle(captureLogs=False, smt=Mock())
+        rh.userid = 'TESTUSER'
+        rh.parms['vaddr'] = '0101'
+        mock_logon.return_value = {'overallRC': 0, 'rc': 0, 'rs': 0}
+        mock_disable.return_value = {'overallRC': 0, 'rc': 0, 'rs': 0,
+                                     'response': ''}
+        # Response as built by execCmdThruIUCV() with message 0316
+        mock_iucv.return_value = {
+            'overallRC': 2, 'rc': 8, 'rs': 1, 'errno': 0,
+            'response': 'ULTSMP0316E On TESTUSER, command sent through IUCV '
+                        'failed. cmd: /sbin/vmcp detach 0101, rc: 8, rs: 1, '
+                        'out: ERROR: HCPDTV040E Device 0101 does not exist'}
+        mock_smcli.return_value = {'overallRC': 0, 'rc': 0, 'rs': 0,
+                                   'response': ''}
+
+        changeVM.removeDisk(rh)
+
+        mock_iucv.assert_called_once_with(rh, 'TESTUSER',
+                                          '/sbin/vmcp detach 0101')
+        mock_smcli.assert_called_once_with(
+            rh, "Image_Disk_Delete_DM",
+            ["-T", 'TESTUSER', "-v", '0101', "-e", "0"])
+        self.assertEqual(0, rh.results['overallRC'])
