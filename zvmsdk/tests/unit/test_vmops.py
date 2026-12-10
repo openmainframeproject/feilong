@@ -69,9 +69,8 @@ class SDKVMOpsTestCase(base.SDKTestCase):
         self.vmops.guest_unpause('cbi00063')
         guest_unpause.assert_called_once_with('cbi00063')
 
-    @mock.patch("zvmsdk.smtclient.SMTClient.namelist_add")
     @mock.patch("zvmsdk.smtclient.SMTClient.create_vm")
-    def test_create_vm(self, create_vm, namelistadd):
+    def test_create_vm(self, create_vm):
         userid = 'fakeuser'
         cpu = 2
         memory = '2g'
@@ -89,12 +88,11 @@ class SDKVMOpsTestCase(base.SDKTestCase):
         create_vm.assert_called_once_with(userid, cpu, memory, disk_list,
                                           user_profile, max_cpu, max_mem,
                                           '', '', '', vdevs, loaddev, account,
-                                          comment_list, '', '', '', '', logon_by='')
-        namelistadd.assert_called_once_with('TSTNLIST', userid)
+                                          comment_list, '', '', '', '',
+                                          logon_by='', namelist='TSTNLIST')
 
-    @mock.patch("zvmsdk.smtclient.SMTClient.namelist_add")
     @mock.patch("zvmsdk.smtclient.SMTClient.create_vm")
-    def test_create_vm_with_logon_by(self, create_vm, namelistadd):
+    def test_create_vm_with_logon_by(self, create_vm):
         userid = 'fakeuser'
         cpu = 2
         memory = '2g'
@@ -115,8 +113,8 @@ class SDKVMOpsTestCase(base.SDKTestCase):
                                           user_profile, max_cpu, max_mem,
                                           '', '', '', vdevs, loaddev, account,
                                           comment_list, '', '', '', '',
-                                          logon_by=logon_by)
-        namelistadd.assert_called_once_with('TSTNLIST', userid)
+                                          logon_by=logon_by,
+                                          namelist='TSTNLIST')
 
     @mock.patch("zvmsdk.smtclient.SMTClient.process_additional_minidisks")
     def test_guest_config_minidisks(self, process_additional_minidisks):
