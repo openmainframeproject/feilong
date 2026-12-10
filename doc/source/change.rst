@@ -28,6 +28,9 @@ New features to be released with Feilong 1.6.7 (not yet released):
 * Guest creation: ``logon_by``, comments in the user directory, custom CPU
   share; DHCP for network interfaces.
 
+* Roll back newly created guest directory entry and database record if
+  guest creation fails.
+
 * RHEL 10, SLES 16, Ubuntu 24.04 and 26.04 support. The network of RHEL 9
   and later and of SLES 16 is configured with NetworkManager keyfiles.
 

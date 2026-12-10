@@ -303,17 +303,14 @@ class VMOps(object):
         """Create z/VM userid into user directory for a z/VM instance."""
         LOG.info("Creating the user directory for vm %s", userid)
 
-        info = self._smtclient.create_vm(userid, cpu, memory,
-                                   disk_list, user_profile,
-                                   max_cpu, max_mem, ipl_from,
-                                   ipl_param, ipl_loadparam,
-                                   dedicate_vdevs, loaddev, account,
-                                   comment_list, cschedule, cshare, rdomain,
-                                   pcif, logon_by=logon_by)
-
-        # add userid into smapi namelist
-        self._smtclient.namelist_add(self._namelist, userid)
-        return info
+        return self._smtclient.create_vm(userid, cpu, memory,
+                                         disk_list, user_profile,
+                                         max_cpu, max_mem, ipl_from,
+                                         ipl_param, ipl_loadparam,
+                                         dedicate_vdevs, loaddev, account,
+                                         comment_list, cschedule, cshare,
+                                         rdomain, pcif, logon_by=logon_by,
+                                         namelist=self._namelist)
 
     def create_disks(self, userid, disk_list):
         LOG.info("Beging to create disks for vm: %(userid)s, list: %(list)s",
