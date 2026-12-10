@@ -719,7 +719,8 @@ class SMTClient(object):
     def create_vm(self, userid, cpu, memory, disk_list, profile,
                   max_cpu, max_mem, ipl_from, ipl_param, ipl_loadparam,
                   dedicate_vdevs, loaddev, account, comment_list,
-                  cschedule='', cshare='', rdomain='', pcif='', logon_by=''):
+                  cschedule='', cshare='', rdomain='', pcif='', logon_by='',
+                  namelist=''):
         """ Create VM and add disks if specified. """
         if memory % 1024 == 0:
             mem = str(int(memory / 1024)) + 'G'
@@ -849,6 +850,7 @@ class SMTClient(object):
                         swap_device.append(disk)
 
         action = "create userid '%s'" % userid
+        already_defined = False
 
         try:
             self._request(rd)
@@ -861,6 +863,7 @@ class SMTClient(object):
                 # internal issue 9939
                 # That is because a previous definition of CIC may have
                 # caused it to be defined. I would log it somewhere.
+                already_defined = True
                 LOG.warning("ignoring 596/3658 as it might be defined already")
             else:
                 msg = ''
@@ -872,22 +875,58 @@ class SMTClient(object):
 
         # Add the guest to db immediately after user created
         action = "add guest '%s' to database" % userid
-        with zvmutils.log_and_reraise_sdkbase_error(action):
-            self._GuestDbOperator.add_guest(userid)
+        try:
+            with zvmutils.log_and_reraise_sdkbase_error(action):
+                self._GuestDbOperator.add_guest(userid)
+        except Exception:
+            if not already_defined:
+                self._rollback_created_vm(userid, delete_from_db=False)
+            raise
 
         # Continue to add disk, if vdisk is None, it means
         # it's not only one vdisk device and we need add disks.
         # And we must return all the disks to make guest config handle
         # other remaining jobs
-        if vdisk is None and disk_list:
-            # not perform mkfs against root disk
-            if disk_list[0].get('is_boot_disk'):
-                disk_list[0].update({'format': 'none'})
-            return self.add_mdisks(userid, disk_list) + swap_device
+        try:
+            if vdisk is None and disk_list:
+                # not perform mkfs against root disk
+                if disk_list[0].get('is_boot_disk'):
+                    disk_list[0].update({'format': 'none'})
+                result = self.add_mdisks(userid, disk_list) + swap_device
+            else:
+                # For the swap only case, we must return swap disk in order
+                # to make guest config handle other remaining jobs
+                result = disk_list
 
-        # For the swap only case, we must return swap disk in order to make guest config
-        # handle other remaining jobs
-        return disk_list
+            if namelist:
+                self.namelist_add(namelist, userid)
+        except Exception:
+            self._rollback_created_vm(userid, delete_from_db=True,
+                                      delete_directory=not already_defined)
+            raise
+
+        return result
+
+    def _rollback_created_vm(self, userid, delete_from_db=True,
+                             delete_directory=True):
+        """Best-effort cleanup of a newly created guest when a later step fails.
+
+        Uses delete_userid() rather than delete_vm() because at this stage of
+        guest creation no FCP devices, switch records, or persistent paths
+        have been allocated yet.
+        """
+        if delete_from_db:
+            try:
+                self._GuestDbOperator.delete_guest_by_userid(userid)
+            except Exception as err:
+                LOG.warning("Failed to delete guest '%s' from database "
+                            "during rollback: %s", userid, err)
+        if delete_directory:
+            try:
+                self.delete_userid(userid)
+            except Exception as err:
+                LOG.warning("Failed to delete userid '%s' from directory "
+                            "during rollback: %s", userid, err)
 
     def _add_mdisk(self, userid, disk, vdev):
         """Create one disk for userid

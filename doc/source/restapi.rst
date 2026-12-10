@@ -214,6 +214,10 @@ Create a VM in z/VM.
 
   HTTP status code 200 on success.
 
+  If guest creation fails (for example, due to a database or minidisk error),
+  the newly created user directory entry and database record are rolled back
+  so no half-created guest is left behind.
+
 * Response contents:
 
 .. restapi_parameters:: parameters.yaml
