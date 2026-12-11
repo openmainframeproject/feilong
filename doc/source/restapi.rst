@@ -537,6 +537,12 @@ Get guests NIC info
 
 Get guests NIC information, including userid, NIC number, vswitch, NIC id and comments.
 
+A Network Express (NETH) PCIF recorded by ``POST /guests/{userid}/interface/ip``
+(with a ``nic_id`` in ``guest_network``) is listed as well. Its ``interface``
+is the PCIF as 8 hexadecimal digits, its ``comments`` is ``PCIF`` and its
+``switch`` is empty, because a NETH NIC is not coupled to a vswitch. Filtering
+by ``vswitch`` never returns it.
+
 * Request:
 
 .. restapi_parameters:: parameters.yaml
@@ -993,9 +999,10 @@ this API and is rejected before the guest is modified.
 
 This API is independent of ``POST /guests/{userid}/interface``
 (``guest_create_network_interface``). It does not create a NIC or a user
-directory entry, does not record the interface in the Feilong network
-database, and does not run ``znetconfig``. It only writes the configuration
-file of the NETH interface found for ``pcif``. Use ``POST
+directory entry, and does not run ``znetconfig``. It only writes the
+configuration file of the NETH interface found for ``pcif`` and, if
+``guest_network`` has a ``nic_id``, records the ``pcif`` in the Feilong
+switch table (see below). Use ``POST
 /guests/{userid}/interface`` for virtual NICs coupled to a vswitch and this API
 for NETH PCI functions. Do not use this API for a NIC created by
 ``POST /guests/{userid}/interface``. On ``ubuntu20.x`` and later, configure the
@@ -1003,6 +1010,27 @@ NETH interface after the virtual NICs, or call this API again afterwards,
 because the first ``POST /guests/{userid}/interface`` on such a guest removes
 the existing ``/etc/netplan/*.yaml`` files, including the NETH configuration
 file ``60-neth-<interface>.yaml``.
+
+**Recording of the NETH NIC (nic_id)**
+
+If ``guest_network`` contains ``nic_id`` (the neutron port), the ``pcif`` is
+recorded with that ``nic_id`` in the Feilong switch table, before the guest is
+configured. If the configuration fails, the record added by this call is
+removed again.
+
+* The ``pcif`` is stored as 8 uppercase hexadecimal digits (``110`` is stored
+  as ``00000110``) with the comments ``PCIF`` and no vswitch.
+* The record is listed by ``GET /guests/nics`` (see `Get guests NIC info`_),
+  with ``interface`` set to the 8-digit ``pcif``, ``comments`` set to
+  ``PCIF`` and ``switch`` empty, so that the port can be mapped back to the
+  ``pcif``.
+* If the ``pcif`` is already recorded with the same ``nic_id``, nothing
+  changes. If it is recorded with another ``nic_id``, it is reassigned to
+  the new ``nic_id``: the old ``nic_id`` no longer maps to the ``pcif``.
+* ``PUT /guests/{userid}/nic/{vdev}`` is skipped for such a ``pcif`` (see
+  `Update guest NIC`_), and ``DELETE /guests/{userid}/nic/{vdev}`` only
+  removes the record (see `Delete guest NIC`_).
+* Without ``nic_id``, nothing is recorded.
 
 * Request:
 
@@ -1606,6 +1634,18 @@ Update guest NIC
 
 Couple or uncouple NIC with vswitch on the guest.
 
+.. note::
+
+   If ``vdev`` is a Network Express (NETH) PCIF recorded for the guest (by
+   ``POST /guests/{userid}/interface/ip`` with a ``nic_id`` in
+   ``guest_network``), given as recorded in 8 hexadecimal digits (see
+   ``interface`` in ``GET /guests/nics``), nothing is done: a NETH NIC has no
+   vswitch definition, so there is nothing to couple or uncouple. The API
+   still returns HTTP status code 200 with no response contents, so that the
+   neutron agent, which couples and uncouples every port, keeps working. A
+   REST client must not take the 200 as proof that the NIC is coupled to the
+   vswitch. The skipped request is only logged by the SDK server.
+
 * Request:
 
 .. restapi_parameters:: parameters.yaml
@@ -1637,6 +1677,20 @@ Delete guest NIC
 **DELETE /guests/{userid}/nic/{vdev}**
 
 Delete a NIC on the guest.
+
+.. note::
+
+   If ``vdev`` is a Network Express (NETH) PCIF recorded for the guest (by
+   ``POST /guests/{userid}/interface/ip`` with a ``nic_id`` in
+   ``guest_network``), pass the PCIF as recorded, in 8 hexadecimal digits
+   (see ``interface`` in ``GET /guests/nics``). Only the record in the
+   Feilong switch table is removed. The NETH device stays attached to the
+   guest, and its user directory entry and the network configuration written
+   inside the guest are not touched. ``active`` changes nothing for a
+   recorded PCIF, except that ``active=true`` is rejected when the guest is
+   powered off. A 4-digit ``vdev`` with the same numeric value as a recorded
+   PCIF (for example ``0110`` and ``00000110``) is a different NIC and is
+   never matched with it.
 
 * Request:
 
