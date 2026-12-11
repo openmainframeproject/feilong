@@ -12,37 +12,95 @@ Pre-requirements
 ================
 
 1. Feilong depends on the under-layer z/VM SMAPI support to manage
-the z/VM objects. For the Feilong to work normally, the managed z/VM
-system should be updated to the latest level with APARs listed in the 
-`z/VM service Information`_ installed.
+the z/VM objects. It requires z/VM 7.3 or later. For the Feilong to work
+normally, the managed z/VM system should be updated to the latest level
+with APARs listed in the `z/VM service Information`_ installed.
 
-.. _z/VM service Information: http://www.vm.ibm.com/sysman/osmntlvl.html
-
-.. note::
-   please make sure you applied http://www-01.ibm.com/support/docview.wss?uid=isg1VM66120
-   if z/VM 6.4 is used.
+.. _z/VM service Information: https://www.ibm.com/vm/sysman/
 
 2. Feilong has to be installed inside a Linux running on z/VM.
 Currently supported distros include the most current supported versions:
 
-  - SUSE Linux Enterprise Server 15 SP6
-  - Red Hat Enterprise Linux 9.4
-  - Ubuntu 24.04 LTS
+  - SUSE Linux Enterprise Server 15 SP7 and 16.1, and derived distributions
+  - Red Hat Enterprise Linux 9 and 10, and derived distributions
+  - Ubuntu 24.04 LTS and 26.04 LTS
 
   From now on, BYOL (Bring Your Own Linux) will be used to represent
   the Linux on which the Feilong will be run.
 
-  For the Feilong to run, the BYOL must have enough free disk space (>100M).
-  And besides that, the following updates need to be made to the BYOL.
+3. Directory entry requirements
+
+   Feilong itself needs little memory: on a BYOL running only Feilong,
+   the processes use about 450 MB, and 2 GB of memory is enough. More memory
+   mostly serves as page cache.
+
+   Also plan the maximum memory in the ``USER`` statement (for example ``2G 8G``).
+   It allows to give more memory temporarily with ``DEFINE STORAGE``.
+   That is useful during the installation of the Linux system:
+   some installers, such as the Ubuntu server installer, need more than 2 GB.
+
+   Besides the space for the Linux system, plan disk space for the image
+   repository. Images go to ``/var/lib/zvmsdk/images`` by default, see the
+   ``sdk_image_repository`` option of ``zvmsdk.conf``. An image takes
+   from a few hundred megabytes to a few gigabytes.
+
+   As for other Linux VMs under z/VM, it is a good practice to have
+   the workloads run on IFL processors. Add these statements in the
+   directory entry of the BYOL, in place of the ``CPU`` statements:
+
+   .. code-block:: text
+
+       COMMAND SET VCONFIG MODE LINUX
+       COMMAND DEFINE CPU 00 TYPE IFL
+       COMMAND DEFINE CPU 01 TYPE IFL
 
 Preparation on BYOL
 -------------------
 
 1. Authorize BYOL user for z/VM SMAPI call.
 
-   VSMWORK1 AUTHLIST needs to be updated in order to make the BYOL
-   machine be able to issue SMAPI call. Refer to `z/VM Systems Management
-   Application Programming`_ for how to make it.
+   The BYOL sends its SMAPI requests through IUCV. Its userid must be listed
+   in the authorization file of the SMAPI servers, ``VSMWORK1 AUTHLIST``.
+   This file is in the ``VMSYS:VSMWORK1.`` directory of the Shared File
+   System (SFS).
+
+   From an administrator userid such as ``MAINT``, access this directory
+   and edit the file:
+
+   .. code-block:: text
+
+       ACCESS VMSYS:VSMWORK1. Z
+       XEDIT VSMWORK1 AUTHLIST Z
+
+   The fields of this file are in fixed columns: the userid starts in
+   column 1, and the next field in column 66. The simplest way to keep them
+   aligned is to duplicate the line of ``MAINT`` and change the userid.
+   For example, for a BYOL named ``FEILONG``:
+
+   .. code-block:: text
+
+       DO.NOT.REMOVE                                                    DO.NOT.REMOVE
+       MAINT                                                            ALL
+       FEILONG                                                          ALL
+
+   After that, release the directory with ``RELEASE Z``.
+   To make sure that the change is taken into account, restart the SMAPI servers:
+
+   .. code-block:: text
+
+       FORCE VSMGUARD
+       XAUTOLOG VSMGUARD
+
+   Once zthin is installed on the BYOL, you can check the connection
+   to SMAPI from the BYOL:
+
+   .. code-block:: text
+
+       # /opt/zthin/bin/smcli Query_API_Functional_Level -T FEILONG
+       The API functional level is z/VM V7.4
+
+   See `z/VM Systems Management Application Programming`_ for the details
+   of the authorization file.
 
 .. note::
    It is recommend to consider increase the SMAPI long call server and DIRMAINT
@@ -83,7 +141,7 @@ Preparation on BYOL
 
    See `z/VM Systems Management Application Programming`_ for how to make it.
 
-.. _z/VM Systems Management Application Programming: https://www.ibm.com/support/knowledgecenter/SSB27U_6.4.0/com.ibm.zvm.v640.dmse6/toc.htm
+.. _z/VM Systems Management Application Programming: https://www.ibm.com/vm/library/
 
 4. Enable reader device
 
@@ -102,6 +160,13 @@ Preparation on BYOL
    If something like 'is already  online' is returned, it means reader already
    online and feel free to ignore the warning.
 
+   These two commands do not survive a reboot. To make the setting
+   persistent, use ``chzdev`` instead:
+
+   .. code-block:: text
+
+       [root@xxxx ~]# chzdev -e 000c
+
 5. Enable punch device
 
    In order to spawn guest, BYOL needs to be able to punch files to spawned
@@ -119,12 +184,22 @@ Preparation on BYOL
    If something like 'is already  online' is returned, it means punch already
    online and feel free to ignore the warning.
 
-6. Add privilege class B
+   These two commands do not survive a reboot. To make the setting
+   persistent, use ``chzdev`` instead:
+
+   .. code-block:: text
+
+       [root@xxxx ~]# chzdev -e 000d
+
+6. Add privilege class B for Fiber Channel and PCI functions (optional)
 
    If you are planning to use Fiber Channel storage and attach volumes, you need
    to add privilege class B to your BYOL:
 
    replace G with BG at the end of the first definition line (starting with USER).
+
+   Listing the PCI functions of the host (Network Express) also requires privilege
+   class B.
 
 7. Add privilege classes for the VMCP path (optional)
 
@@ -218,10 +293,7 @@ Preparation on BYOL
 Installation Requirements
 -------------------------
 
-The supported Python version includes:
-
-- Python 2.7
-- Python 3+
+Feilong requires Python 3.6 or later.
 
 Installation using OBS Packages
 ===============================
@@ -240,17 +312,34 @@ SSH onto the BYOL as root user, and then follow the following steps:
 
         # dnf config-manager --add-repo=https://download.opensuse.org/repositories/Virtualization:/feilong/AlmaLinux_9/
 
-2. Disable gpgkeycheck flag
+   On RHEL 10 and its derived distributions, use ``AlmaLinux_10`` instead of ``AlmaLinux_9``.
 
-    Add the flag `gpgkeycheck=0` to the 
-    `/etc/yum.repos.d/download.opensuse.org_repositories_Virtualization_feilong_AlmaLinux_9_.repo` file.
+2. Import the key of the repository
 
-3. Disable SELinux
+    .. code-block:: text
 
-    Update the config file `/etc/selinux/config` and set `SELINUX=disabled`. 
-    Make sure you reboot to ensure the changes are reflected and SELinux is disabled.
-    
-    We are considering writing SELinux policies for Feilong that would enable to not disable SELinux as a whole.
+        # rpm --import https://download.opensuse.org/repositories/Virtualization:/feilong/AlmaLinux_9/repodata/repomd.xml.key
+
+    dnf then checks the signatures of the packages.
+
+    On RHEL 10 and its derived distributions, use ``AlmaLinux_10`` instead of ``AlmaLinux_9``.
+
+3. Adapt SELinux
+
+    RHEL and AlmaLinux enable SELinux by default, and that can prevent Feilong
+    from functioning correctly. To avoid that, switch it to permissive mode.
+    It will keep logging the denials in ``/var/log/audit/audit.log``
+    without enforcing them:
+
+    .. code-block:: text
+
+        # setenforce 0
+
+    To keep this setting after a reboot, set ``SELINUX=permissive`` in
+    ``/etc/selinux/config``.
+
+    We are considering writing an SELinux policy for Feilong that would enable
+    to keep SELinux in enforcing mode.
 
 4. Install the Extra Packages for Enterprise Linux.
 
@@ -276,22 +365,40 @@ SSH onto the BYOL as root user, and then follow the following steps:
 
     .. code-block:: text
 
-        # SUSEConnect --product PackageHub/15.5/s390x
+        # SUSEConnect --product PackageHub/15.7/s390x
+
+   Skip this step for openSUSE Leap. On SLES 16.1, use ``16.1`` instead of ``15.7``.
 
 2. Add the feilong SUSE repository from OBS
 
     .. code-block:: text
         
-        # zypper ar https://download.opensuse.org/repositories/Virtualization:/feilong/SLE_15_SP5/ feilong
+        # zypper ar https://download.opensuse.org/repositories/Virtualization:/feilong/15.7/ feilong
         # zypper refresh
 
-3. Install the zthin and zvmsdk packages
+   On SLES 16.1 and openSUSE Leap 16.1, use ``16.1`` instead of ``15.7``.
+
+3. Adapt SELinux (SLES 16.1 and derived distributions)
+
+    SLES 16 and openSUSE Leap 16 enable SELinux by default, and that can
+    prevent Feilong from functioning correctly. To avoid that, switch it to
+    permissive mode. It will keep logging the denials in
+    ``/var/log/audit/audit.log`` without enforcing them:
+
+    .. code-block:: text
+
+        # setenforce 0
+
+    To keep this setting after a reboot, set ``SELINUX=permissive`` in
+    ``/etc/selinux/config``.
+
+4. Install the zthin and zvmsdk packages
     
     .. code-block:: text
 
         # zypper in zthin zvmsdk
 
-4. Skip to the SSH key authentication between consumer and BYOL section to continue.
+5. Skip to the SSH key authentication between consumer and BYOL section to continue.
 
 DEB for Ubuntu
 -----------------
@@ -306,26 +413,40 @@ SSH onto the BYOL as root user, and then follow the following steps:
         # wget http://download.opensuse.org/repositories/Virtualization:/feilong/xUbuntu_24.04/Release.key 
         # mv Release.key /etc/apt/trusted.gpg.d/feilong.asc
 
+   On Ubuntu 26.04, use ``xUbuntu_26.04`` instead of ``xUbuntu_24.04``.
+
 2. Update the apt repository list
 
     .. code-block:: text
 
         # apt update
 
-3. Disable SELinux
+3. Adapt AppArmor
 
-    Update the config file `/etc/selinux/config` and set `SELINUX=disabled`. 
-    Make sure you reboot to ensure the changes are reflected and SELinux is disabled.
-    
-    We are considering writing SELinux policies for Feilong that would enable to not disable SELinux as a whole.
+    Ubuntu enables AppArmor by default, and that can prevent Feilong
+    from functioning correctly.
+    If AppArmor denies an access to Feilong (look for
+    ``apparmor="DENIED"`` in ``dmesg`` or in ``journalctl -k``),
+    put the profile involved in complain mode.
+    It will keep logging the denials, without enforcing them:
 
-5. Install the zthin and zvmsdk packages
+    .. code-block:: text
+
+        # apt-get install apparmor-utils
+        # aa-complain /etc/apparmor.d/<profile>
+
+    ``aa-status`` lists the loaded profiles and their mode.
+
+    We are considering writing AppArmor profiles for Feilong that would enable
+    to keep AppArmor fully enforced.
+
+4. Install the zthin and zvmsdk packages
     
     .. code-block:: text
 
         # apt-get install zthin zvmsdk
 
-6. Skip to the SSH key authentication between consumer and BYOL section to continue.
+5. Skip to the SSH key authentication between consumer and BYOL section to continue.
 
 
 Manual Installation
