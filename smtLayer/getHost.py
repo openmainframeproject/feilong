@@ -36,8 +36,9 @@ version = "1.0.0"
 # maximum I knew is 60019, so make it double
 maximumCyl = 130000
 # Reuse QUERY ALLOC results, including failures, for this many seconds
-# when zvm.alloc_cache_seconds is not set.  No background refresh.
-_DEFAULT_ALLOC_CACHE_SECONDS = 60
+# when monitor.cache_interval cannot be read (its default).  No
+# background refresh.
+_DEFAULT_ALLOC_CACHE_SECONDS = 300
 _alloc_cache_lock = threading.Lock()
 _alloc_cache = {"expires": 0.0, "page": None, "spool": None}
 
@@ -658,8 +659,8 @@ def getGeneralInfo(rh):
     # Paging and spool allocation are collected only on the vmcp path,
     # and only as part of this host-info request.  A missing class D
     # privilege leaves the fields out; it does not fail the request.
-    # Results are reused for alloc_cache_seconds so repeated calls do
-    # not issue a CP command every time.
+    # Results are reused for [monitor] cache_interval, like the other
+    # monitor data, so repeated calls do not issue a CP command every time.
     page_alloc = None
     spool_alloc = None
     if not config.CONF.zvm.use_smapi:
@@ -689,9 +690,14 @@ def getGeneralInfo(rh):
 
 
 def _alloc_cache_ttl():
-    """Seconds to reuse QUERY ALLOC results.  0 disables the cache."""
+    """Seconds to reuse QUERY ALLOC results.  0 disables the cache.
+
+    Paging and spool allocation are monitor data, so they share
+    [monitor] cache_interval with the guest inspect cache.  As for that
+    cache, a value of 0 or less disables caching.
+    """
     try:
-        ttl = int(config.CONF.zvm['alloc_cache_seconds'])
+        ttl = int(config.CONF.monitor['cache_interval'])
     except (KeyError, TypeError, ValueError):
         ttl = _DEFAULT_ALLOC_CACHE_SECONDS
     if ttl < 0:

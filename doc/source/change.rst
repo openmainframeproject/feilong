@@ -27,8 +27,9 @@ New features to be released with Feilong 1.6.7 (not yet released):
   fields are null when vmcp is unavailable or the guest lacks class D;
   that does not fail the host-info request. Each command is
   ``vmcp --buffer=256K``. Results, including failures, are cached in
-  the process for ``alloc_cache_seconds`` (default 60). Callers should
-  not poll host info faster than that interval.
+  the process for ``[monitor] cache_interval`` (default 300 seconds),
+  like other monitor data. Callers should not poll host info faster
+  than that interval.
 
 * Pluggable database backend.
 

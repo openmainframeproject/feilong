@@ -1813,8 +1813,8 @@ Get host information.
    part, writes a truncation message to stderr, and exits with rc 2).
    ``--buffer=256K`` avoids that for large QUERY ALLOC reports (vmcp
    accepts 4K-1M). The result, including a failure,
-   is cached in the Feilong process for ``alloc_cache_seconds``
-   (default 60 seconds). Callers should not poll ``GET /host`` faster
+   is cached in the Feilong process for ``[monitor] cache_interval``
+   (default 300 seconds). Callers should not poll ``GET /host`` faster
    than that interval if they need a new sample. There is no
    background refresh.
 

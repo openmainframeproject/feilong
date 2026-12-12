@@ -224,11 +224,10 @@ Preparation on BYOL
    a truncation message to stderr, and exits with rc 2).
    ``--buffer=256K`` avoids that for large QUERY ALLOC reports (vmcp
    accepts 4K-1M). The result, including a failure such as a missing
-   class D
-   privilege, is cached in the Feilong process for
-   ``alloc_cache_seconds`` (default 60). Callers should not poll host
-   info faster than that interval if they need a new paging or spool
-   sample.
+   class D privilege, is cached in the Feilong process for
+   ``[monitor] cache_interval`` (default 300 seconds), like other
+   monitor data. Callers should not poll host info faster than that
+   interval if they need a new paging or spool sample.
 
 .. note::
    Preparation step 2, step 3, step 6, and step 7 require to logoff then

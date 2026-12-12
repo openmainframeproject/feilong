@@ -634,7 +634,7 @@ host_info:
     extents of that type, or null when the data was not collected.
     A missing privilege class does not fail this request.
     Each command is ``vmcp --buffer=256K``. The result, including a
-    failure, is cached for ``alloc_cache_seconds`` (default 60).
+    failure, is cached for ``[monitor] cache_interval`` (default 300).
     Callers should not poll host info faster than that interval.
   in: body
   required: true

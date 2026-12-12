@@ -271,8 +271,8 @@ class GetGeneralInfoVmcpBranchTest(base.SMTTestCase):
     def setUp(self):
         super().setUp()
         self._orig_use_smapi = config.CONF.zvm['use_smapi']
-        self._orig_alloc_cache = config.CONF.zvm['alloc_cache_seconds']
-        config.CONF.zvm['alloc_cache_seconds'] = 60
+        self._orig_cache_interval = config.CONF.monitor['cache_interval']
+        config.CONF.monitor['cache_interval'] = 60
         getHost._clear_alloc_cache()
         # Patch the heavy infrastructure that surrounds the target branch.
         self._patches = []
@@ -317,7 +317,7 @@ class GetGeneralInfoVmcpBranchTest(base.SMTTestCase):
         for p in reversed(self._patches):
             p.stop()
         config.CONF.zvm['use_smapi'] = self._orig_use_smapi
-        config.CONF.zvm['alloc_cache_seconds'] = self._orig_alloc_cache
+        config.CONF.monitor['cache_interval'] = self._orig_cache_interval
         getHost._clear_alloc_cache()
         super().tearDown()
 
@@ -597,6 +597,33 @@ class GetGeneralInfoVmcpBranchTest(base.SMTTestCase):
             str(call) for call in rh.printLn.call_args_list)
         self.assertIn("Paging Total: 200", combined)
         self.assertIn("Spool Total: 80", combined)
+
+    def test_alloc_cache_ttl_reads_monitor_cache_interval(self):
+        config.CONF.monitor['cache_interval'] = 300
+        self.assertEqual(300, getHost._alloc_cache_ttl())
+        config.CONF.monitor['cache_interval'] = 45
+        self.assertEqual(45, getHost._alloc_cache_ttl())
+
+    def test_alloc_cache_ttl_zero_or_negative_disables(self):
+        for value in (0, -1):
+            config.CONF.monitor['cache_interval'] = value
+            self.assertEqual(0, getHost._alloc_cache_ttl())
+
+    def test_alloc_cache_ttl_default_when_unreadable(self):
+        with mock.patch.dict(config.CONF.monitor):
+            del config.CONF.monitor['cache_interval']
+            self.assertEqual(300, getHost._alloc_cache_ttl())
+
+    def test_alloc_cache_disabled_queries_every_call(self):
+        self._ready_vmcp_host()
+        getHost._clear_alloc_cache()
+        config.CONF.monitor['cache_interval'] = 0
+        self._mock_handler.query_alloc_page.return_value = None
+        self._mock_handler.query_alloc_spool.return_value = None
+        getHost.getGeneralInfo(_make_rh())
+        getHost.getGeneralInfo(_make_rh())
+        self.assertEqual(2, self._mock_handler.query_alloc_page.call_count)
+        self.assertEqual(2, self._mock_handler.query_alloc_spool.call_count)
 
     def test_alloc_cache_keeps_failure_within_ttl(self):
         self._ready_vmcp_host()

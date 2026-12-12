@@ -1565,7 +1565,7 @@ _ALLOC_BUFFER = "--buffer=256K"
 # host-info cache lock while both QUERY ALLOC calls run, so a hung vmcp
 # would block every host-info call.  With 5 seconds per call the lock is
 # held for 10 seconds at most.  The fields are optional: after a timeout
-# they are null until the cache expires (alloc_cache_seconds).
+# they are null until the cache expires ([monitor] cache_interval).
 _ALLOC_VMCP_TIMEOUT_SECONDS = 5
 _MAX_ALLOC_CHARS = 256 * 1024
 _MAX_ALLOC_LINES = 4096
