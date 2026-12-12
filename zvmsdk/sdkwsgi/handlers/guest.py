@@ -939,11 +939,11 @@ def guest_configure_network_interface_ip(req):
 
 def _get_userid_list(req):
     userids = []
-    if 'userid' in req.GET.keys():
-        userid = req.GET.get('userid')
+    for userid in req.GET.getall('userid'):
         userid = userid.strip(' ,')
         userid = userid.replace(' ', '')
-        userids.extend(userid.split(','))
+        if userid:
+            userids.extend(userid.split(','))
 
     return userids
 

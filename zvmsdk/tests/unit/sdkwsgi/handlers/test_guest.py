@@ -35,6 +35,9 @@ class FakeReqGet(object):
     def get(self, userid):
         return FAKE_USERID_LIST_STR
 
+    def getall(self, userid):
+        return [FAKE_USERID_LIST_STR]
+
     def keys(self):
         return ['userid']
 
@@ -1444,6 +1447,27 @@ class HandlersGuestTest(SDKWSGITest):
 
         guest.guest_get_stats(self.req)
         mock_get.assert_called_once_with(self.req, FAKE_USERID_LIST)
+
+    def test_get_userid_list_query_formats(self):
+            class FakeGetAll(object):
+                def __init__(self, values):
+                    self.values = values
+    
+                def getall(self, userid):
+                    return self.values
+    
+            test_cases = (
+                (['A'], ['A']),
+                (['A,B'], ['A', 'B']),
+                (['A', 'B'], ['A', 'B']),
+                (['A,B', 'C'], ['A', 'B', 'C']),
+                ([' A, B ', ' , C '], ['A', 'B', 'C']),
+                ([' ', ','], []),
+            )
+    
+            for values, expected in test_cases:
+                self.req.GET = FakeGetAll(values)
+                self.assertEqual(expected, guest._get_userid_list(self.req))
 
     @mock.patch.object(guest.VMHandler, 'inspect_vnics')
     def test_guest_get_interface_stats(self, mock_get):
