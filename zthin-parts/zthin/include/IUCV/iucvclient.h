@@ -57,6 +57,6 @@
 /*functions*/
 int printAndLogIUCVserverReturnCodeReasonCodeoutput(int returncode, int reasoncode, char * message, int with_strerr);
 int prepare_commands(char* buffer, int argc, char *argv[]);
-int handle_upgrade();
+int handle_upgrade(int sockfd, char* signal_buf);
 int send_file_to_server(int sockfd, char *src_path);
 int main(int argc, char *argv[]);
