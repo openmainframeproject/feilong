@@ -1983,6 +1983,18 @@ class VMCPHandlerQueryAllocTestCase(base.SMTTestCase):
         for sample in samples:
             self.assertIsNone(parse_alloc_response(sample))
 
+    def test_huge_count_and_percent_are_unparsable_not_errors(self):
+        # A decimal too long for a float becomes inf, and int(inf) raises
+        # OverflowError: such a token is treated like any unparsable count.
+        huge = "9" * 400 + ".5"
+        text = (
+            "PAG001 1100 1 3338 %s 10 5 %s%%\n"
+            "SUMMARY %s 10 %s%%\n" % (huge, huge, huge, huge))
+        parsed = parse_alloc_response(text)
+        self.assertIsNone(parsed['volumes'][0]['total'])
+        self.assertIsNone(parsed['volumes'][0]['percent_used'])
+        self.assertEqual(10, parsed['volumes'][0]['used'])
+
     def test_empty_and_garbled_return_none(self):
         self.assertIsNone(parse_alloc_response(""))
         self.assertIsNone(parse_alloc_response("\n  \n"))
@@ -2080,9 +2092,27 @@ class VMCPHandlerQueryAllocTestCase(base.SMTTestCase):
     @mock.patch.object(VMCPHandler, '_run', side_effect=RuntimeError('boom'))
     def test_unexpected_error_returns_none(self, mock_run):
         self.rh.results['overallRC'] = 0
-        self.assertIsNone(self.handler.query_alloc_page())
+        with mock.patch('smtLayer.vmcpHandler.log.LOG') as mock_log:
+            self.assertIsNone(self.handler.query_alloc_page())
+        mock_log.exception.assert_called_once()
         self.assertEqual(0, self.rh.results['overallRC'])
         self.assertIn('W', self.rh.printLn.call_args[0][0])
+
+    @mock.patch.object(VMCPHandler, '_run')
+    def test_parser_bug_is_logged_and_returns_none(self, mock_run):
+        mock_run.return_value = {'overallRC': 0,
+                                 'response': QUERY_ALLOC_PAGE_SINGLE}
+        self.rh.results['overallRC'] = 0
+        with mock.patch('smtLayer.vmcpHandler._alloc_extent',
+                        side_effect=KeyError('bug')), \
+                mock.patch('smtLayer.vmcpHandler.log.LOG') as mock_log:
+            self.assertIsNone(self.handler.query_alloc_page())
+        mock_log.exception.assert_called_once()
+        self.assertIn('PAGE', mock_log.exception.call_args[0])
+        self.assertEqual(0, self.rh.results['overallRC'])
+        kind, text = self.rh.printLn.call_args[0]
+        self.assertIn('W', kind)
+        self.assertIn('unexpected error', text)
 
     @mock.patch('subprocess.check_output')
     def test_alloc_timeout_returns_none_and_keeps_rc(self, mock_check):

@@ -738,32 +738,24 @@ def _cached_alloc(handler):
 def _alloc_output(alloc, label):
     """Format one QUERY ALLOC result as getHost keyword lines.
 
-    Returns "" when alloc is missing or not a dict.  Does not raise.
+    alloc is the dict from parse_alloc_response, or None when no data
+    was collected; then "" is returned.  A count that CP did not report
+    is None and its line is left out.
     """
-    if not isinstance(alloc, dict):
+    if not alloc:
         return ""
-    try:
-        lines = []
-        for key, suffix in (
-                ("total", " Total: "),
-                ("used", " Used: "),
-                ("available", " Available: "),
-                ("percent_used", " Percent Used: ")):
-            value = alloc.get(key)
-            if isinstance(value, int) and not isinstance(value, bool):
-                lines.append(label + suffix + str(value))
-        volumes = alloc.get("volumes")
-        if isinstance(volumes, list):
-            try:
-                encoded = json.dumps(volumes, separators=(',', ':'))
-            except (TypeError, ValueError):
-                encoded = "[]"
-            lines.append(label + " Volumes: " + encoded)
-        if not lines:
-            return ""
-        return "\n" + "\n".join(lines)
-    except Exception:
-        return ""
+    lines = []
+    for key, suffix in (
+            ("total", " Total: "),
+            ("used", " Used: "),
+            ("available", " Available: "),
+            ("percent_used", " Percent Used: ")):
+        value = alloc[key]
+        if value is not None:
+            lines.append(label + suffix + str(value))
+    encoded = json.dumps(alloc["volumes"], separators=(',', ':'))
+    lines.append(label + " Volumes: " + encoded)
+    return "\n" + "\n".join(lines)
 
 
 def getVersion(rh):

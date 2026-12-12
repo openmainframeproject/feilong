@@ -23,6 +23,7 @@ import subprocess
 from smtLayer import msgs
 from smtLayer import vmUtils
 from zvmsdk import exception
+from zvmsdk import log
 
 modId = 'VCP'
 version = "1.0.0"
@@ -809,19 +810,12 @@ class VMCPHandler:
         for key in ('overallRC', 'rc', 'rs', 'errno', 'strError', 'response'):
             if key in rh.results:
                 saved[key] = rh.results[key]
-        try:
-            result = self._run(vmcp_args, output=True,
-                               timeout=_ALLOC_VMCP_TIMEOUT_SECONDS)
-        except Exception as exc:
-            result = {"response": "", "overallRC": 1, "output": str(exc)}
-        if not isinstance(result, dict):
-            result = {"response": "", "overallRC": 1, "output": ""}
-        if result.get("overallRC", 1) != 0:
+        result = self._run(vmcp_args, output=True,
+                           timeout=_ALLOC_VMCP_TIMEOUT_SECONDS)
+        if result["overallRC"] != 0:
             for key, value in saved.items():
                 rh.results[key] = value
-            detail = result.get("output") or result.get("response") or ""
-            if not isinstance(detail, str):
-                detail = str(detail)
+            detail = result.get("output") or result["response"]
             detail = " ".join(detail.split())
             if len(detail) > 200:
                 detail = detail[:200]
@@ -842,7 +836,12 @@ class VMCPHandler:
 
         One vmcp invocation.  Returns the dict from parse_alloc_response,
         or None when vmcp is unavailable, the guest lacks privilege
-        class D, or the output cannot be parsed.  Does not raise.
+        class D, or the output cannot be parsed.
+
+        Paging and spool allocation are optional host-info fields, so an
+        unexpected exception (a bug) does not fail the host-info request:
+        it is logged with its traceback in the zvmsdk log, a warning is
+        added to the response, and None is returned.
         """
         rh = self._rh
         label = alloc_type.lower()
@@ -850,17 +849,13 @@ class VMCPHandler:
         try:
             result = self._run_optional(
                 [_ALLOC_BUFFER, "QUERY", "ALLOC", alloc_type])
-            if (not isinstance(result, dict) or
-                    result.get("overallRC", 1) != 0):
+            if result["overallRC"] != 0:
                 rh.printSysLog(
                     "Exit VMCPHandler.query_alloc_%s, no data" % label)
                 return None
-            parsed = parse_alloc_response(result.get("response") or "")
+            parsed = parse_alloc_response(result["response"])
             if parsed is None:
-                text = result.get("response") or ""
-                if not isinstance(text, str):
-                    text = str(text)
-                first = " ".join(text.split())[:200]
+                first = " ".join(result["response"].split())[:200]
                 suffix = (": " + first) if first else ""
                 rh.printLn(
                     "WS",
@@ -869,7 +864,10 @@ class VMCPHandler:
             rh.printSysLog("Exit VMCPHandler.query_alloc_%s" % label)
             return parsed
         except Exception as exc:
-            rh.printLn("WS", "QUERY ALLOC %s failed: %s" % (alloc_type, exc))
+            log.LOG.exception("Unexpected error in QUERY ALLOC %s",
+                              alloc_type)
+            rh.printLn("WS", "QUERY ALLOC %s failed with an unexpected "
+                       "error: %s" % (alloc_type, exc))
             return None
 
     def ssi_info(self):
@@ -1600,7 +1598,11 @@ def _alloc_count(token):
     number = match.group(1)
     value = float(number) if '.' in number else int(number)
     suffix = (match.group(2) or '').upper()
-    return int(value * _ALLOC_SUFFIX[suffix])
+    try:
+        return int(value * _ALLOC_SUFFIX[suffix])
+    except OverflowError:
+        # A decimal too long for a float becomes inf.
+        return None
 
 
 def _alloc_percent(token):
@@ -1610,8 +1612,11 @@ def _alloc_percent(token):
     match = _ALLOC_PERCENT.match(token)
     if not match:
         return None
-    value = float(match.group(1))
-    return int(value)
+    try:
+        return int(float(match.group(1)))
+    except OverflowError:
+        # A decimal too long for a float becomes inf.
+        return None
 
 
 def _split_alloc_flags(parts):
@@ -1677,19 +1682,9 @@ def parse_alloc_response(text):
 
     Returns a dict with total, used, available, percent_used and volumes,
     or None when the text is empty, an HCPxxx error, or not recognizable.
-    Never raises.
+    Text that is not recognizable does not raise; an exception from here
+    is a bug, and _query_alloc logs it.
     """
-    try:
-        return _parse_alloc_response(text)
-    except Exception:
-        return None
-
-
-def _parse_alloc_response(text):
-    if isinstance(text, bytes):
-        text = text.decode('utf-8', 'replace')
-    elif text is not None and not isinstance(text, str):
-        text = str(text)
     if not text or not text.strip():
         return None
     if len(text) > _MAX_ALLOC_CHARS:

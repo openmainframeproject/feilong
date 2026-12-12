@@ -312,6 +312,10 @@ class GetGeneralInfoVmcpBranchTest(base.SMTTestCase):
         self._mock_handler_cls = p.start()
         self._patches.append(p)
         self._mock_handler = self._mock_handler_cls.return_value
+        # Like the real handler when no data was collected.  Tests that
+        # need allocation data set their own return values.
+        self._mock_handler.query_alloc_page.return_value = None
+        self._mock_handler.query_alloc_spool.return_value = None
 
     def tearDown(self):
         for p in reversed(self._patches):
@@ -624,6 +628,15 @@ class GetGeneralInfoVmcpBranchTest(base.SMTTestCase):
         getHost.getGeneralInfo(_make_rh())
         self.assertEqual(2, self._mock_handler.query_alloc_page.call_count)
         self.assertEqual(2, self._mock_handler.query_alloc_spool.call_count)
+
+    def test_alloc_output_formats_parser_result(self):
+        self.assertEqual("", getHost._alloc_output(None, "Paging"))
+        out = getHost._alloc_output(
+            {"total": 100, "used": None, "available": None,
+             "percent_used": 4, "volumes": []}, "Paging")
+        self.assertEqual(
+            "\nPaging Total: 100\nPaging Percent Used: 4"
+            "\nPaging Volumes: []", out)
 
     def test_alloc_cache_keeps_failure_within_ttl(self):
         self._ready_vmcp_host()
