@@ -19,6 +19,7 @@ import re
 import subprocess
 from unittest import mock
 
+from smtLayer import ReqHandle
 from smtLayer import msgs
 from smtLayer.tests.unit import base
 from smtLayer.vmcpHandler import (
@@ -546,6 +547,17 @@ class VMCPHandlerTest(base.SMTTestCase):
             returncode=4, cmd="vmcp", output=b"err")
         self.handler._run(["query", "pcif"])
         self.rh.updateResults.assert_called_once_with(msgs.msg['0405'][0])
+
+    @mock.patch('subprocess.check_output')
+    def test_run_timeout_expired_updates_results(self, mock_check):
+        mock_check.side_effect = subprocess.TimeoutExpired(
+            cmd="vmcp", timeout=5)
+        result = self.handler._run(["QUERY", "ALLOC", "PAGE"], output=True,
+                                   timeout=5)
+        self.assertEqual(1, result["overallRC"])
+        self.assertIn("timed out after 5 seconds", result["output"])
+        self.rh.updateResults.assert_called_once_with(msgs.msg['0421'][0])
+        self.assertIn('E', self.rh.printLn.call_args[0][0])
 
     @mock.patch('subprocess.check_output')
     def test_run_called_process_error_message_is_decoded(self, mock_check):
@@ -2088,3 +2100,24 @@ class VMCPHandlerQueryAllocTestCase(base.SMTTestCase):
         kind, text = self.rh.printLn.call_args[0]
         self.assertIn('W', kind)
         self.assertIn('timed out', text)
+
+    @mock.patch('subprocess.check_output')
+    def test_alloc_timeout_restores_real_request_results(self, mock_check):
+        # _run records the timeout (0421) on the request like any other
+        # failure; _run_optional must undo it.  Use a real ReqHandle, as
+        # the mock one does not apply updateResults.
+        mock_check.side_effect = subprocess.TimeoutExpired(
+            cmd="vmcp", timeout=_ALLOC_VMCP_TIMEOUT_SECONDS)
+        rh = ReqHandle.ReqHandle(captureLogs=False, smt=mock.Mock())
+        rh.printLn("N", "kept")
+        handler = VMCPHandler(rh)
+        self.assertIsNone(handler.query_alloc_page())
+        self.assertEqual(0, rh.results['overallRC'])
+        self.assertEqual(0, rh.results['rc'])
+        self.assertEqual(0, rh.results['rs'])
+        # Only the warning from _run_optional is added, not the error line.
+        self.assertEqual(
+            ['kept', '(Warning) VMCP --buffer=256K QUERY ALLOC PAGE failed: '
+             'Command timed out after %s seconds'
+             % _ALLOC_VMCP_TIMEOUT_SECONDS],
+            rh.results['response'])

@@ -74,8 +74,9 @@ class VMCPHandler:
                        recorded in the request results and overallRC is 0.
            timeout   - optional seconds.  Passed to check_output only when
                        set, so existing callers keep the previous behavior.
-                       TimeoutExpired is returned as a failure and is not
-                       recorded on the request.
+                       A timeout is a failure recorded in the request
+                       results, like any other failure; an optional caller
+                       such as _run_optional restores the results.
 
         Output:
            dict with keys:
@@ -94,11 +95,13 @@ class VMCPHandler:
             raw = subprocess.check_output(cmd, **run_kwargs)
             return {"response": bytes.decode(raw, errors='replace'),
                     "overallRC": 0}
-        except subprocess.TimeoutExpired:
-            # check_output kills the child before raising.  Do not record
-            # a hard error; the optional caller logs a warning and leaves
-            # the request results alone.
-            err_text = "Command timed out after %s seconds" % timeout
+        except subprocess.TimeoutExpired as e:
+            err_text = (bytes.decode(e.output, errors='replace')
+                        if e.output else "Command timed out after %s seconds" % timeout)
+            msg = msgs.msg['0421'][1] % (
+                modId, strCmd, type(e).__name__, str(e))
+            rh.printLn("ES", msg)
+            rh.updateResults(msgs.msg['0421'][0])
             result = {"response": "", "overallRC": 1}
             if output:
                 result["output"] = err_text
