@@ -1561,8 +1561,11 @@ _HCP_MESSAGE = re.compile(r'HCP[A-Z0-9]*\d{3,4}[EIW]', re.IGNORECASE)
 # stderr, and exits with rc 2).  --buffer=256K avoids that for large
 # QUERY ALLOC reports (vmcp accepts 4K-1M).
 _ALLOC_BUFFER = "--buffer=256K"
-# Stop a hung QUERY ALLOC so it cannot hold the host-info cache lock.
-# Five seconds matches the exporter CP command timeout.
+# QUERY ALLOC answers at once on a healthy system, but getHost holds the
+# host-info cache lock while both QUERY ALLOC calls run, so a hung vmcp
+# would block every host-info call.  With 5 seconds per call the lock is
+# held for 10 seconds at most.  The fields are optional: after a timeout
+# they are null until the cache expires (alloc_cache_seconds).
 _ALLOC_VMCP_TIMEOUT_SECONDS = 5
 _MAX_ALLOC_CHARS = 256 * 1024
 _MAX_ALLOC_LINES = 4096
