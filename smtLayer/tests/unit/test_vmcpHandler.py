@@ -29,6 +29,7 @@ from smtLayer.vmcpHandler import (
     VMCPHandler,
     _ALLOC_VMCP_TIMEOUT_SECONDS,
     _MAX_ALLOC_CHARS,
+    _alloc_rounds_to,
     parse_alloc_response)
 from zvmsdk import exception
 
@@ -1852,6 +1853,19 @@ SUMMARY                              600K    10K           1%
 usable                               600K    10K           1%
 """
 
+# Exact extents with a SUMMARY CP abbreviated: 5,007,000 pages shown as
+# 4890K (5,007,360), as on a z/VM 7.4 system.  Each 1,802,880-page
+# extent is a 10,016-cylinder 3390.
+QUERY_ALLOC_PAGE_ROUNDED_SUMMARY = """\
+VOLID  RDEV      START        END  PAGES IN USE   PAGE USED
+------ ---- ---------- ---------- ------ ------ ------ ----
+PAG001 1100          1      10016 1802880 1200000 1200000  67%
+PAG002 1101          1      10016 1802880      0      0    0%
+PAG003 1102          1       7785 1401240      3      3    1%
+SUMMARY                          4890K  1172K           24%
+usable                           4890K  1172K           24%
+"""
+
 
 class VMCPHandlerQueryAllocTestCase(base.SMTTestCase):
     """QUERY ALLOC PAGE / SPOOL parsing and the optional vmcp call."""
@@ -1924,6 +1938,53 @@ class VMCPHandlerQueryAllocTestCase(base.SMTTestCase):
         self.assertEqual((600 - 10) * 1024, parsed['available'])
         self.assertEqual(1, parsed['percent_used'])
         self.assertEqual(600 * 1024, parsed['volumes'][0]['total'])
+
+    def test_exact_extents_replace_rounded_summary(self):
+        parsed = parse_alloc_response(QUERY_ALLOC_PAGE_ROUNDED_SUMMARY)
+        self.assertEqual(5007000, parsed['total'])
+        self.assertEqual(1200003, parsed['used'])
+        self.assertEqual(5007000 - 1200003, parsed['available'])
+        # The percent is CP's, from its own exact counts.
+        self.assertEqual(24, parsed['percent_used'])
+
+    def test_abbreviated_extent_keeps_rounded_summary(self):
+        text = QUERY_ALLOC_PAGE_ROUNDED_SUMMARY.replace(
+            "PAG003 1102          1       7785 1401240",
+            "PAG003 1102          1       7785   1368K")
+        parsed = parse_alloc_response(text)
+        self.assertEqual(4890 * 1024, parsed['total'])
+        self.assertEqual(1172 * 1024, parsed['used'])
+
+    def test_shared_extent_keeps_rounded_summary(self):
+        text = QUERY_ALLOC_PAGE_ROUNDED_SUMMARY.replace(
+            "SUMMARY",
+            "SPLSHR 1300          -          -      -      -      -    -  "
+            "SHARED\nSUMMARY", 1)
+        parsed = parse_alloc_response(text)
+        self.assertEqual(4890 * 1024, parsed['total'])
+
+    def test_sum_that_does_not_round_to_summary_keeps_summary(self):
+        # PAG003 missing: 3,605,760 pages cannot be shown as 4890K, so an
+        # extent was not recognized and the sum must not be used.
+        text = "\n".join(
+            line for line in QUERY_ALLOC_PAGE_ROUNDED_SUMMARY.splitlines()
+            if not line.startswith("PAG003"))
+        parsed = parse_alloc_response(text)
+        self.assertEqual(4890 * 1024, parsed['total'])
+        self.assertEqual(1172 * 1024, parsed['used'])
+
+    def test_exact_summary_is_kept_even_if_extents_differ(self):
+        text = QUERY_ALLOC_PAGE_SINGLE.replace(
+            "SUMMARY                           600840  29214",
+            "SUMMARY                           600841  29214")
+        parsed = parse_alloc_response(text)
+        self.assertEqual(600841, parsed['total'])
+
+    def test_alloc_rounds_to(self):
+        self.assertTrue(_alloc_rounds_to(5007000, "4890K"))
+        self.assertFalse(_alloc_rounds_to(5007000 - 1024, "4890K"))
+        self.assertTrue(_alloc_rounds_to(600840, "600840"))
+        self.assertFalse(_alloc_rounds_to(600841, "600840"))
 
     def test_sums_extents_when_summary_is_missing(self):
         text = "PAG001 1100 1 3338 1000 250 10 25%\n"

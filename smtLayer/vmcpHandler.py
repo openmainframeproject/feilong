@@ -1619,6 +1619,57 @@ def _alloc_percent(token):
         return None
 
 
+def _alloc_is_exact(token):
+    """True when a count token is a plain integer, not abbreviated."""
+    match = _ALLOC_COUNT.match(token)
+    return bool(match and not match.group(2) and '.' not in match.group(1))
+
+
+def _alloc_rounds_to(exact, token):
+    """True when exact is within one unit of the abbreviated token.
+
+    CP rounds abbreviated counts, so 5,007,000 pages may be shown as
+    4890K (5,007,360).  A plain token must match exactly.
+    """
+    value = _alloc_count(token)
+    if value is None:
+        return False
+    unit = _ALLOC_SUFFIX[(_ALLOC_COUNT.match(token).group(2) or '').upper()]
+    return abs(exact - value) < unit
+
+
+def _exact_extent_sums(volumes, exact_flags, total_token, used_token):
+    """Exact total and used from the extents, in place of a rounded SUMMARY.
+
+    Returns (total, used), or None to keep the SUMMARY values.  The sums
+    are used only when SUMMARY is abbreviated, every extent that counts
+    is exact, there is no SHARED extent (SUMMARY may or may not include
+    another SSI member's spool), and the sums round to SUMMARY, so a line
+    the parser did not recognize cannot lower the totals.
+    """
+    if _alloc_is_exact(total_token) and _alloc_is_exact(used_token):
+        return None
+    total = 0
+    used = 0
+    counted = False
+    for extent, exact in zip(volumes, exact_flags):
+        if extent["shared"]:
+            return None
+        if extent["not_found"]:
+            continue
+        if not exact:
+            return None
+        total += extent["total"]
+        used += extent["used"]
+        counted = True
+    if not counted:
+        return None
+    if not (_alloc_rounds_to(total, total_token) and
+            _alloc_rounds_to(used, used_token)):
+        return None
+    return total, used
+
+
 def _split_alloc_flags(parts):
     """Split a QUERY ALLOC data line into value tokens and flag words."""
     data = list(parts)
@@ -1682,6 +1733,9 @@ def parse_alloc_response(text):
 
     Returns a dict with total, used, available, percent_used and volumes,
     or None when the text is empty, an HCPxxx error, or not recognizable.
+    total and used come from SUMMARY; when SUMMARY is abbreviated and
+    the extents are exact, from the exact extent sums instead (see
+    _exact_extent_sums).  percent_used is always the SUMMARY value.
     Text that is not recognizable does not raise; an exception from here
     is a bug, and _query_alloc logs it.
     """
@@ -1698,6 +1752,9 @@ def parse_alloc_response(text):
 
     summary = None
     volumes = []
+    # Whether each extent's total and used were printed without
+    # abbreviation, for _exact_extent_sums.
+    exact_flags = []
     current_volid = ""
     current_rdev = ""
 
@@ -1711,6 +1768,7 @@ def parse_alloc_response(text):
             continue
         if first in _ALLOC_SUMMARY:
             counts = []
+            tokens = []
             percent = None
             for token in parts[1:]:
                 if token.endswith('%'):
@@ -1719,8 +1777,9 @@ def parse_alloc_response(text):
                     count = _alloc_count(token)
                     if count is not None:
                         counts.append(count)
+                        tokens.append(token)
             if len(counts) >= 2 and summary is None and first == 'SUMMARY':
-                summary = (counts[0], counts[1], percent)
+                summary = (counts[0], counts[1], percent, tokens[0], tokens[1])
             continue
 
         data, flags = _split_alloc_flags(parts)
@@ -1736,9 +1795,16 @@ def parse_alloc_response(text):
             continue
         volumes.append(_alloc_extent(
             current_volid, current_rdev, fields, flags))
+        exact_flags.append(_alloc_is_exact(fields[2]) and
+                           _alloc_is_exact(fields[3]))
 
     if summary is not None:
-        totals = _alloc_totals(summary[0], summary[1], summary[2])
+        total, used, percent, total_token, used_token = summary
+        exact = _exact_extent_sums(volumes, exact_flags,
+                                   total_token, used_token)
+        if exact is not None:
+            total, used = exact
+        totals = _alloc_totals(total, used, percent)
     else:
         total = 0
         used = 0

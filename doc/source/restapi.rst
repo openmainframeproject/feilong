@@ -1795,13 +1795,18 @@ Get host information.
 
    * ``paging_total``, ``paging_used``, ``paging_available``,
      ``paging_percent_used`` — paging-space pages from the CP SUMMARY
-     line. ``paging_available`` is total minus used.
+     line. When CP abbreviates the SUMMARY counts (for example
+     ``4890K``) and every extent is exact, total and used are the exact
+     sums of the extents instead; the percentage is always CP's.
+     ``paging_available`` is total minus used.
    * ``paging_volumes`` — one dict per PAGE extent (``volid``, ``rdev``,
      ``extent_start``, ``extent_end``, ``total``, ``used``, ``high``,
      ``percent_used``, ``draining``, ``active``, ``dump``, ``shared``,
      ``not_found``).
    * ``spool_total``, ``spool_used``, ``spool_available``,
-     ``spool_percent_used`` and ``spool_volumes`` — the same for SPOOL.
+     ``spool_percent_used`` and ``spool_volumes`` — the same for SPOOL,
+     except that the SUMMARY counts are kept when a SHARED extent is
+     listed.
 
    Each count is null, and each volume list is null, when vmcp is
    unavailable, the guest lacks class D, or the output cannot be parsed.
