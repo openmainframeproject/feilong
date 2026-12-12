@@ -1763,10 +1763,16 @@ def parse_alloc_response(text):
         if not stripped:
             continue
         parts = stripped.split()
+        data, flags = _split_alloc_flags(parts)
+        # A row with a volume label, a device number and six values is
+        # an extent, even for a volume labeled USABLE (a valid label).
+        extent_row = (len(data) >= 8 and _ALLOC_VOLID.match(data[0]) and
+                      _ALLOC_RDEV.match(data[1]))
         first = parts[0].upper()
-        if first in ('EXTENT', 'VOLID') or first.startswith('-'):
+        if not extent_row and (first in ('EXTENT', 'VOLID') or
+                               first.startswith('-')):
             continue
-        if first in _ALLOC_SUMMARY:
+        if not extent_row and first in _ALLOC_SUMMARY:
             counts = []
             tokens = []
             percent = None
@@ -1782,9 +1788,7 @@ def parse_alloc_response(text):
                 summary = (counts[0], counts[1], percent, tokens[0], tokens[1])
             continue
 
-        data, flags = _split_alloc_flags(parts)
-        if (len(data) >= 8 and _ALLOC_VOLID.match(data[0]) and
-                _ALLOC_RDEV.match(data[1])):
+        if extent_row:
             current_volid = data[0]
             current_rdev = data[1]
             fields = data[2:8]

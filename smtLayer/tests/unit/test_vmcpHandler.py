@@ -1973,6 +1973,22 @@ class VMCPHandlerQueryAllocTestCase(base.SMTTestCase):
         self.assertEqual(4890 * 1024, parsed['total'])
         self.assertEqual(1172 * 1024, parsed['used'])
 
+    def test_extent_on_volume_labeled_usable_is_counted(self):
+        # USABLE is a valid volume label (up to six characters), so a row
+        # with a device number and six values is an extent, not the
+        # usable summary line.  Without it the sum 1802880 would still
+        # round to 1761K and replace SUMMARY with a partial total.
+        text = (
+            "PAG001 1100 1 10016 1802880 100 100 1%\n"
+            "USABLE 1101 1 1 180 0 0 0%\n"
+            "SUMMARY 1761K 100 1%\n")
+        parsed = parse_alloc_response(text)
+        self.assertEqual(2, len(parsed['volumes']))
+        self.assertEqual('USABLE', parsed['volumes'][1]['volid'])
+        self.assertEqual('1101', parsed['volumes'][1]['rdev'])
+        self.assertEqual(1803060, parsed['total'])
+        self.assertEqual(100, parsed['used'])
+
     def test_exact_summary_is_kept_even_if_extents_differ(self):
         text = QUERY_ALLOC_PAGE_SINGLE.replace(
             "SUMMARY                           600840  29214",
