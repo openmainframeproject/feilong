@@ -1866,6 +1866,28 @@ SUMMARY                          4890K  1172K           24%
 usable                           4890K  1172K           24%
 """
 
+# Real QUERY ALLOC PAGE output from a z/VM 7.4 system, shared by Bischoff
+# in the review of #995: both SUMMARY counts are abbreviated (4890K is
+# 5,007,360 and 3402K is 3,483,648) while every extent is exact.
+QUERY_ALLOC_PAGE_ZVM74_REAL = """\
+                EXTENT     EXTENT  TOTAL  PAGES   HIGH    %
+VOLID  RDEV      START        END  PAGES IN USE   PAGE USED
+------ ---- ---------- ---------- ------ ------ ------ ----
+M01P10 6004          1       3338 500700 348815 435406  69%
+M01P09 6007          1       3338 500700 348786 436015  69%
+M01P08 6008          1       3338 500700 352049 438104  70%
+M01P07 6009          1       3338 500700 348065 435312  69%
+M01P06 600A          1       3338 500700 350936 437085  70%
+M01P05 600B          1       3338 500700 343453 432080  68%
+M01P04 600C          1       3338 500700 347940 434626  69%
+M01P03 600D          1       3338 500700 346710 435663  69%
+M01P02 600E          1       3338 500700 347208 433467  69%
+M01P01 600F          1       3338 500700 349294 436184  69%
+                                  ------ ------        ----
+SUMMARY                            4890K  3402K         69%
+USABLE                             4890K  3402K         69%
+"""
+
 
 class VMCPHandlerQueryAllocTestCase(base.SMTTestCase):
     """QUERY ALLOC PAGE / SPOOL parsing and the optional vmcp call."""
@@ -1946,6 +1968,24 @@ class VMCPHandlerQueryAllocTestCase(base.SMTTestCase):
         self.assertEqual(5007000 - 1200003, parsed['available'])
         # The percent is CP's, from its own exact counts.
         self.assertEqual(24, parsed['percent_used'])
+
+    def test_real_zvm74_output_uses_exact_extent_sums(self):
+        parsed = parse_alloc_response(QUERY_ALLOC_PAGE_ZVM74_REAL)
+        # 10 x 500,700, not 4890K (5,007,360).
+        self.assertEqual(5007000, parsed['total'])
+        # 392 pages below 3402K (3,483,648), within one K.
+        self.assertEqual(3483256, parsed['used'])
+        self.assertEqual(5007000 - 3483256, parsed['available'])
+        self.assertEqual(69, parsed['percent_used'])
+        self.assertEqual(10, len(parsed['volumes']))
+        first = parsed['volumes'][0]
+        self.assertEqual('M01P10', first['volid'])
+        self.assertEqual('6004', first['rdev'])
+        self.assertEqual(500700, first['total'])
+        self.assertEqual(348815, first['used'])
+        self.assertEqual(435406, first['high'])
+        self.assertEqual(69, first['percent_used'])
+        self.assertEqual('M01P01', parsed['volumes'][-1]['volid'])
 
     def test_abbreviated_extent_keeps_rounded_summary(self):
         text = QUERY_ALLOC_PAGE_ROUNDED_SUMMARY.replace(
