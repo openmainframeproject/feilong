@@ -611,7 +611,9 @@ mem_size:
   type: string
 vdev_guest:
   description: |
-    NIC device number, 1 to 4 hexadecimal digits.
+    NIC device number, 1 to 4 hexadecimal digits. For a Network Express
+    (NETH) PCIF recorded by ``POST /guests/{userid}/interface/ip``, the PCIF
+    as recorded, in 8 hexadecimal digits.
   in: path
   required: true
   type: string
@@ -1232,9 +1234,13 @@ guest_network_info:
     - ``gateway_addr``: gateway address.
     - ``cidr``: network prefix in CIDR notation, e.g. ``192.168.1.0/24``.
     - ``mtu``: MTU of the interface, an integer between 576 and 65535.
-    - ``mac_addr``, ``nic_id``, ``hostname``: accepted and ignored. They are
-      validated like the keys of the same name in ``guest_networks``, but
-      have no effect on a NETH interface.
+    - ``nic_id``: NIC identifier (the neutron port). If set, the ``pcif`` of
+      the request is recorded with this identifier in the Feilong switch
+      table, see ``POST /guests/{userid}/interface/ip``. If the ``pcif`` is
+      already recorded with another ``nic_id``, it is reassigned to this one.
+    - ``mac_addr``, ``hostname``: accepted and ignored. They are validated
+      like the keys of the same name in ``guest_networks``, but have no
+      effect on a NETH interface.
   in: body
   required: true
   type: dict
@@ -1273,7 +1279,8 @@ vlan_id:
   type: integer
 nic_comments:
   description: |
-    The comments for the NIC.
+    The comments for the NIC. It is ``PCIF`` for a Network Express (NETH)
+    PCIF recorded by ``POST /guests/{userid}/interface/ip``.
   in: body
   required: true
   type: string
@@ -1291,7 +1298,9 @@ nic_userid:
   type: string
 nic_interface:
   description: |
-    The device number of the NIC.
+    The device number of the NIC. For a Network Express (NETH) PCIF recorded
+    by ``POST /guests/{userid}/interface/ip``, it is the PCIF as 8
+    hexadecimal digits.
   in: body
   required: true
   type: string
