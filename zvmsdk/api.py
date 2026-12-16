@@ -544,7 +544,7 @@ class SDKAPI(object):
         :param dict image_meta:
                a dictionary to describe the image info, such as checksum,
                os_version. For example:
-               {'os_version': 'rhel6.2',
+               {'os_version': 'rhel8.9',
                'checksum': '<sha512-hex-value>',
                'disk_type': 'DASD'}
         :param string remote_host:

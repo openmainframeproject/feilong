@@ -1,5 +1,5 @@
 DEBUG = -g
-CFLAGS = -fPIC
+CFLAGS = -fPIC -I/usr/include/tirpc
 LIB_DIR = $(RPM_BUILD_ROOT)/opt/zthin/lib
 BIN_DIR = $(RPM_BUILD_ROOT)/opt/zthin/bin
 LD_DIR = $(RPM_BUILD_ROOT)/etc/ld.so.conf.d

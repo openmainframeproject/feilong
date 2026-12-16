@@ -40,6 +40,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <stdbool.h>
+#include <rpc/rpc.h>
 #include "vmapiQuery.h"
 #include "smPublic.h"
 #include "vmapiSystem.h"

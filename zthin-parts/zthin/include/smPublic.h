@@ -19,6 +19,7 @@
 #ifndef _SM_PUBLIC_H
 #define _SM_PUBLIC_H
 
+#include <ctype.h>
 #include <netinet/in.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -389,7 +390,7 @@ typedef struct _Dedicate {
       close(SOCK); \
       SOCK = -1; \
     } \
-    return; }}
+    return NULL; }}
 #endif /* ndef exit_if_error */
 
 /* Macros to retrieve or default argument */

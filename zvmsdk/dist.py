@@ -33,14 +33,71 @@ CONF = config.CONF
 LOG = log.LOG
 
 
+# Kernel parameters and zipl configuration to boot from a SCSI volume
+
+def _rhel_scp_string(root, fcp, wwpn, lun):
+    return ("=root=%(root)s selinux=0 zfcp.allow_lun_scan=0 "
+            "rd.zfcp=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s") % {
+            'root': root, 'fcp': fcp, 'wwpn': wwpn, 'lun': lun}
+
+
+def _rhel_zipl_script_lines(image, ramdisk, root, fcp, wwpn, lun):
+    return ['#!/bin/bash\n',
+            ('echo -e "[defaultboot]\\n'
+             'timeout=5\\n'
+             'default=boot-from-volume\\n'
+             'target=/boot/\\n'
+             '[boot-from-volume]\\n'
+             'image=%(image)s\\n'
+             'ramdisk=%(ramdisk)s\\n'
+             'parameters=\\"root=%(root)s '
+             'rd.zfcp=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s '
+             'zfcp.allow_lun_scan=0 selinux=0\\""'
+             '>/etc/zipl_volume.conf\n'
+             'zipl -c /etc/zipl_volume.conf')
+            % {'image': image, 'ramdisk': ramdisk, 'root': root,
+               'fcp': fcp, 'wwpn': wwpn, 'lun': lun}]
+
+
+def _sles_scp_string(root, fcp, wwpn, lun):
+    return ("=root=%(root)s zfcp.allow_lun_scan=0 "
+            "zfcp.device=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s") % {
+            'root': root, 'fcp': fcp, 'wwpn': wwpn, 'lun': lun}
+
+
+def _sles_zipl_script_lines(image, ramdisk, root, fcp, wwpn, lun):
+    return ['#!/bin/bash\n',
+            ('echo -e "[defaultboot]\\n'
+             'default=boot-from-volume\\n'
+             '[boot-from-volume]\\n'
+             'image=%(image)s\\n'
+             'target = /boot/zipl\\n'
+             'ramdisk=%(ramdisk)s\\n'
+             'parameters=\\"root=%(root)s '
+             'zfcp.device=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s '
+             'zfcp.allow_lun_scan=0\\""'
+             '>/etc/zipl_volume.conf\n'
+             'mkinitrd\n'
+             'zipl -c /etc/zipl_volume.conf')
+            % {'image': image, 'ramdisk': ramdisk, 'root': root,
+               'fcp': fcp, 'wwpn': wwpn, 'lun': lun}]
+
+
 @six.add_metaclass(abc.ABCMeta)
 class LinuxDist(object):
     """Linux distribution base class
 
-    Due to we need to interact with linux dist and inject different files
-    according to the dist version. Currently RHEL6, RHEL7, SLES11, SLES12
-    , UBUNTU16 and RHCOS4 are supported.
+    We need to interact with Linux distributions and inject different files
+    according to the distribution version.
+
+    The classes directly derived from this one correspond to the mechanisms
+    used to initialize the network (ifcfg files, wicked, netplan, CoreOS
+    fixed_ip_param...). The leaf classes correspond to the distribution
+    versions; they inherit from the class of the mechanism they use.
     """
+    # prefix of the volume (de)configuration templates
+    _volume_template = None
+
     def __init__(self):
         self._smtclient = smtclient.get_smtclient()
 
@@ -216,19 +273,38 @@ class LinuxDist(object):
         """Get network file configuration path."""
         pass
 
-    @abc.abstractmethod
     def get_volume_attach_configuration_cmds(self, fcp_list, target_wwpns,
                                              target_lun, multipath,
                                              mount_point):
         "generate punch script for attachment configuration"
-        pass
+        template = self.get_template(
+            "volumeops", "%s_attach_volume.j2" % self._volume_template)
+        target_filename = mount_point.replace('/dev/', '')
+        content = template.render(fcp_list=fcp_list,
+                                  wwpns=target_wwpns,
+                                  lun=target_lun,
+                                  target_filename=target_filename)
+        return content
 
-    @abc.abstractmethod
     def get_volume_detach_configuration_cmds(self, fcp_list, target_wwpns,
                                              target_lun, multipath,
                                              mount_point, connections):
         "generate punch script for detachment configuration"
-        pass
+        if connections > 0:
+            # if this volume is the last volume
+            # we need to know it and offline the FCP devices
+            is_last_volume = 0
+        else:
+            is_last_volume = 1
+        template = self.get_template(
+            "volumeops", "%s_detach_volume.j2" % self._volume_template)
+        target_filename = mount_point.replace('/dev/', '')
+        content = template.render(fcp_list=fcp_list,
+                                  wwpns=target_wwpns,
+                                  lun=target_lun,
+                                  target_filename=target_filename,
+                                  is_last_volume=is_last_volume)
+        return content
 
     @abc.abstractmethod
     def _get_cfg_str(self, device, method, broadcast_v4, gateway_v4, ip_v4,
@@ -404,7 +480,16 @@ class LinuxDist(object):
         return content
 
 
-class rhel(LinuxDist):
+class LinuxIfcfgDist(LinuxDist):
+    """Network configured with ifcfg files in
+    /etc/sysconfig/network-scripts/ (RHEL 7 and 8)
+
+    Subclasses set:
+    - _device_prefix: prefix of the network interface names
+    - _volume_template: prefix of the volume (de)configuration templates
+    """
+    _device_prefix = None
+
     def _get_network_file_path(self):
         return '/etc/sysconfig/network-scripts/'
 
@@ -440,7 +525,14 @@ class rhel(LinuxDist):
         return '/etc/resolv.conf'
 
     def _get_device_name(self, vdev):
-        return 'eth' + str(vdev).zfill(4)
+        # Construct a device like enccw0.0.1000 (RHEL 7) or enc1000 (RHEL 8)
+        return self._device_prefix + str(vdev).zfill(4)
+
+    def _get_device_filename(self, vdev):
+        return 'ifcfg-' + self._get_device_name(vdev)
+
+    def _get_all_device_filename(self):
+        return 'ifcfg-' + self._device_prefix + '*'
 
     def _get_udev_configuration(self, device, dev_channel):
         return ''
@@ -457,7 +549,13 @@ class rhel(LinuxDist):
         pass
 
     def _enable_network_interface(self, device, ip, broadcast):
-        return ''
+        if len(broadcast) > 0:
+            activeIP_str = 'ip addr add %s broadcast %s dev %s\n' % (ip,
+                                                    broadcast, device)
+        else:
+            activeIP_str = 'ip addr add %s dev %s\n' % (ip, device)
+        activeIP_str += 'ip link set dev %s up\n' % device
+        return activeIP_str
 
     def _delete_vdev_info(self, vdev):
         return ''
@@ -485,81 +583,6 @@ class rhel(LinuxDist):
                 cfg_str += 'DNS%d=\"%s\"\n' % (i, dns)
         return filename, cfg_str
 
-
-class rhel6(rhel):
-    def get_znetconfig_contents(self):
-        return '\n'.join(('cio_ignore -R',
-                          'znetconf -R -n',
-                          'udevadm trigger',
-                          'udevadm settle',
-                          'sleep 2',
-                          'znetconf -A',
-                          'service network restart',
-                          'cio_ignore -u'))
-
-    def _get_device_filename(self, vdev):
-        return 'ifcfg-eth' + str(vdev).zfill(4)
-
-    def _get_all_device_filename(self):
-        return 'ifcfg-eth*'
-
-    def _get_device_name(self, vdev):
-        return 'eth' + str(vdev).zfill(4)
-
-    def get_scp_string(self, root, fcp, wwpn, lun):
-        return ("=root=%(root)s selinux=0 "
-                "rd_ZFCP=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s") % {
-                'root': root, 'fcp': fcp, 'wwpn': wwpn, 'lun': lun}
-
-    def get_zipl_script_lines(self, image, ramdisk, root, fcp, wwpn, lun):
-        return ['#!/bin/bash\n',
-                ('echo -e "[defaultboot]\\n'
-                 'timeout=5\\n'
-                 'default=boot-from-volume\\n'
-                 'target=/boot/\\n'
-                 '[boot-from-volume]\\n'
-                 'image=%(image)s\\n'
-                 'ramdisk=%(ramdisk)s\\n'
-                 'parameters=\\"root=%(root)s '
-                 'rd_ZFCP=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s selinux=0\\""'
-                 '>/etc/zipl_volume.conf\n'
-                 'zipl -c /etc/zipl_volume.conf')
-                % {'image': image, 'ramdisk': ramdisk, 'root': root,
-                   'fcp': fcp, 'wwpn': wwpn, 'lun': lun}]
-
-    def create_active_net_interf_cmd(self):
-        return 'service zvmguestconfigure start'
-
-    def _get_clean_command(self):
-        files = os.path.join(self._get_network_file_path(),
-                             self._get_all_device_filename())
-        return '\nrm -f %s\n' % files
-
-    def generate_set_hostname_script(self, hostname):
-        lines = ['#!/bin/bash\n',
-                 'sed -i "s/^HOSTNAME=.*/HOSTNAME=%s/" '
-                    '/etc/sysconfig/network\n' % hostname,
-                 '/bin/hostname %s\n' % hostname]
-        return lines
-
-    def get_volume_attach_configuration_cmds(self, fcp_list, target_wwpns,
-                                             target_lun, multipath,
-                                             mount_point):
-        "generate punch script for attachment configuration"
-        func_name = 'get_volume_attach_configuration_cmds'
-        raise exception.SDKFunctionNotImplementError(func=func_name,
-                                                     modID='volume')
-
-    def get_volume_detach_configuration_cmds(self, fcp_list, target_wwpns,
-                                             target_lun, multipath,
-                                             mount_point, connections):
-        "generate punch script for detachment configuration"
-        func_name = 'get_volume_detach_configuration_cmds'
-        raise exception.SDKFunctionNotImplementError(func=func_name,
-                                                     modID='volume')
-
-
-class rhel7(rhel):
     def get_znetconfig_contents(self):
         return '\n'.join(('cio_ignore -R',
                           'znetconf -R -n',
@@ -569,47 +592,11 @@ class rhel7(rhel):
                           'znetconf -A',
                           'cio_ignore -u'))
 
-    def _get_device_filename(self, vdev):
-        # Construct a device like ifcfg-enccw0.0.1000, ifcfg-enccw0.0.1003
-        return 'ifcfg-enccw0.0.' + str(vdev).zfill(4)
-
-    def _get_all_device_filename(self):
-        return 'ifcfg-enccw0.0.*'
-
-    def _get_device_name(self, vdev):
-        # Construct a device like enccw0.0.1000, enccw0.0.1003
-        return 'enccw0.0.' + str(vdev).zfill(4)
-
     def get_scp_string(self, root, fcp, wwpn, lun):
-        return ("=root=%(root)s selinux=0 zfcp.allow_lun_scan=0 "
-                "rd.zfcp=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s") % {
-                'root': root, 'fcp': fcp, 'wwpn': wwpn, 'lun': lun}
+        return _rhel_scp_string(root, fcp, wwpn, lun)
 
     def get_zipl_script_lines(self, image, ramdisk, root, fcp, wwpn, lun):
-        return ['#!/bin/bash\n',
-                ('echo -e "[defaultboot]\\n'
-                 'timeout=5\\n'
-                 'default=boot-from-volume\\n'
-                 'target=/boot/\\n'
-                 '[boot-from-volume]\\n'
-                 'image=%(image)s\\n'
-                 'ramdisk=%(ramdisk)s\\n'
-                 'parameters=\\"root=%(root)s '
-                 'rd.zfcp=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s '
-                 'zfcp.allow_lun_scan=0 selinux=0\\""'
-                 '>/etc/zipl_volume.conf\n'
-                 'zipl -c /etc/zipl_volume.conf')
-                % {'image': image, 'ramdisk': ramdisk, 'root': root,
-                   'fcp': fcp, 'wwpn': wwpn, 'lun': lun}]
-
-    def _enable_network_interface(self, device, ip, broadcast):
-        if len(broadcast) > 0:
-            activeIP_str = 'ip addr add %s broadcast %s dev %s\n' % (ip,
-                                                    broadcast, device)
-        else:
-            activeIP_str = 'ip addr add %s dev %s\n' % (ip, device)
-        activeIP_str += 'ip link set dev %s up\n' % device
-        return activeIP_str
+        return _rhel_zipl_script_lines(image, ramdisk, root, fcp, wwpn, lun)
 
     def create_active_net_interf_cmd(self):
         return 'systemctl start zvmguestconfigure.service'
@@ -619,126 +606,213 @@ class rhel7(rhel):
                              self._get_all_device_filename())
         return '\nrm -f %s\n' % files
 
-    def get_volume_attach_configuration_cmds(self, fcp_list, target_wwpns,
-                                             target_lun, multipath,
-                                             mount_point):
-        """rhel7"""
-        template = self.get_template("volumeops", "rhel7_attach_volume.j2")
-        target_filename = mount_point.replace('/dev/', '')
-        content = template.render(fcp_list=fcp_list,
-                                  wwpns=target_wwpns,
-                                  lun=target_lun,
-                                  target_filename=target_filename)
-        return content
 
-    def get_volume_detach_configuration_cmds(self, fcp_list, target_wwpns,
-                                             target_lun, multipath,
-                                             mount_point, connections):
-        """rhel7"""
-        if connections > 0:
-            # if this volume is the last volume
-            # we need to know it and offline the FCP devices
-            is_last_volume = 0
+class rhel7(LinuxIfcfgDist):
+    _device_prefix = 'enccw0.0.'
+    _volume_template = 'rhel7'
+
+
+class rhel8(LinuxIfcfgDist):
+    _device_prefix = 'enc'
+    _volume_template = 'rhel8'
+
+
+class LinuxNetworkManagerDist(LinuxDist):
+    """Network configured with NetworkManager keyfiles in
+    /etc/NetworkManager/system-connections/ (RHEL 9 and later, SLES 16)
+
+    ifcfg files are deprecated on RHEL 9 (the network-scripts directory is
+    not even present by default) and are no longer read on RHEL 10; SLES 16
+    has neither wicked nor ifcfg files.
+
+    The connections of the OSA interfaces are bound to the qeth subchannels
+    rather than to the interface names. The qeth devices are configured
+    persistently with chzdev, which is part of s390-tools.
+
+    Subclasses set:
+    - _device_prefix: prefix of the network interface names
+    - _volume_template: prefix of the volume (de)configuration templates
+    - _zfcp_boot: 'rhel' or 'sles', syntax of the zfcp boot parameters
+    """
+    _NM_KEYFILE_DIR = '/etc/NetworkManager/system-connections/'
+    # RHEL 9 still reads ifcfg files: remove those written by former
+    # versions of Feilong, so that a device does not get two profiles
+    _LEGACY_IFCFG_DIR = '/etc/sysconfig/network-scripts/'
+    _device_prefix = None
+    _zfcp_boot = None
+
+    def _keyfile(self, conn_id, method, ip, prefixlen, gateway, dns, mtu,
+                 intf_name=None, subchannels=None):
+        """Return the contents of a NetworkManager keyfile."""
+        cfg_str = '[connection]\n'
+        cfg_str += 'id=%s\n' % conn_id
+        cfg_str += 'type=ethernet\n'
+        if intf_name:
+            cfg_str += 'interface-name=%s\n' % intf_name
+        cfg_str += 'autoconnect=true\n'
+
+        if mtu or subchannels:
+            cfg_str += '\n[ethernet]\n'
+            if mtu:
+                cfg_str += 'mtu=%s\n' % mtu
+            if subchannels:
+                cfg_str += 's390-nettype=qeth\n'
+                cfg_str += 's390-subchannels=%s;\n' % ';'.join(subchannels)
+                cfg_str += '\n[ethernet-s390-options]\n'
+                cfg_str += 'layer2=1\n'
+
+        cfg_str += '\n[ipv4]\n'
+        if method == 'static':
+            cfg_str += 'method=manual\n'
+            if ip:
+                addr = ip
+                if prefixlen:
+                    addr += '/' + prefixlen
+                if gateway:
+                    addr += ',' + gateway
+                cfg_str += 'address1=%s\n' % addr
         else:
-            is_last_volume = 1
-        template = self.get_template("volumeops", "rhel7_detach_volume.j2")
-        target_filename = mount_point.replace('/dev/', '')
-        content = template.render(fcp_list=fcp_list,
-                                  wwpns=target_wwpns,
-                                  lun=target_lun,
-                                  target_filename=target_filename,
-                                  is_last_volume=is_last_volume)
-        return content
+            cfg_str += 'method=auto\n'
+        if dns:
+            cfg_str += 'dns=%s;\n' % ';'.join(dns)
+        if subchannels:
+            # IPv6 address autoconfiguration (SLAAC, DHCPv6 if the router
+            # asks for it), whatever the default of the distribution
+            cfg_str += '\n[ipv6]\n'
+            cfg_str += 'method=auto\n'
+        return cfg_str
 
-
-class rhel8(rhel7):
-    """docstring for rhel8"""
-
-    def _get_device_filename(self, vdev):
-        return 'ifcfg-enc' + str(vdev).zfill(4)
-
-    def _get_all_device_filename(self):
-        return 'ifcfg-enc*'
+    def _get_network_file_path(self):
+        return self._NM_KEYFILE_DIR
 
     def _get_device_name(self, vdev):
-        # Construct a device like enc1000
-        return 'enc' + str(vdev).zfill(4)
+        return self._device_prefix + str(vdev).zfill(4)
+
+    def _get_device_filename(self, vdev):
+        return self._get_device_name(vdev) + '.nmconnection'
+
+    def _get_all_device_filename(self):
+        return self._device_prefix + '*.nmconnection'
+
+    def create_network_configuration_files(self, file_path, guest_networks,
+                                           first, active=False):
+        (cfg_files, cmd_strings,
+         clean_cmd, net_enable_cmd) = super(
+            LinuxNetworkManagerDist, self).create_network_configuration_files(
+                file_path, guest_networks, first, active=active)
+        # NetworkManager ignores keyfiles that are accessible by group or
+        # others. invokeScript.sh writes the files with 'cat >' after
+        # clean_cmd, and 'cat >' keeps the mode of an existing file,
+        # so create them as 0600 first.
+        for (target, contents) in cfg_files:
+            if target.endswith('.nmconnection'):
+                clean_cmd += ('install -m 600 /dev/null %s\n' %
+                              shlex.quote(target))
+        # In active mode, load the new keyfiles and bring the connections
+        # up, whatever their method (static or DHCP)
+        if active:
+            net_enable_cmd = 'nmcli connection reload\n'
+            for network in guest_networks:
+                device = self._get_device_name(network['nic_vdev'].lower())
+                net_enable_cmd += 'nmcli connection up %s\n' % device
+        return cfg_files, cmd_strings, clean_cmd, net_enable_cmd
+
+    def _get_cfg_str(self, device, method, broadcast_v4, gateway_v4, ip_v4,
+                     netmask_v4, address_read, subchannels, dns_v4, mtu):
+        prefixlen = ''
+        if netmask_v4:
+            prefixlen = str(netaddr.IPAddress(netmask_v4).netmask_bits())
+        return self._keyfile(device, method, ip_v4, prefixlen, gateway_v4,
+                             dns_v4, mtu, subchannels=subchannels.split(','))
+
+    def _get_route_str(self, method, gateway_v4):
+        # the default gateway is in the keyfile
+        return ''
+
+    def _get_cmd_str(self, address_read, address_write, address_data):
+        # configure the qeth device persistently
+        return ('chzdev -e qeth 0.0.%s:0.0.%s:0.0.%s layer2=1\n' %
+                (address_read.lower(), address_write.lower(),
+                 address_data.lower()))
+
+    def _get_dns_filename(self):
+        return '/etc/resolv.conf'
+
+    def _get_udev_configuration(self, device, dev_channel):
+        return ''
+
+    def _append_udev_info(self, cmd_str, cfg_files, file_name_route,
+                          route_cfg_str, udev_cfg_str, first=False):
+        return cmd_str
+
+    def _get_udev_rules(self, channel_read, channel_write, channel_data):
+        return ''
+
+    def _append_udev_rules_file(self, cfg_files, base_vdev):
+        pass
+
+    def _enable_network_interface(self, device, ip, broadcast):
+        # see create_network_configuration_files()
+        return ''
+
+    def _delete_vdev_info(self, vdev):
+        vdev = str(vdev).lower()
+        address_read = vdev.zfill(4)
+        address_write = str(hex(int(vdev, 16) + 1))[2:].zfill(4)
+        address_data = str(hex(int(vdev, 16) + 2))[2:].zfill(4)
+        legacy_ifcfg = os.path.join(self._LEGACY_IFCFG_DIR,
+                                    'ifcfg-' + self._get_device_name(vdev))
+        # the keyfile is removed by the caller: make NetworkManager forget
+        # the connection
+        return ('rm -f %s\n'
+                'chzdev -d qeth 0.0.%s:0.0.%s:0.0.%s\n'
+                'if systemctl -q is-active NetworkManager; then\n'
+                '  nmcli connection reload\n'
+                'fi\n' %
+                (legacy_ifcfg, address_read, address_write, address_data))
 
     def _get_clean_command(self):
         files = os.path.join(self._get_network_file_path(),
                              self._get_all_device_filename())
-        return '\nrm -f %s\n' % files
+        legacy_files = os.path.join(self._LEGACY_IFCFG_DIR,
+                                    'ifcfg-' + self._device_prefix + '*')
+        return '\nrm -f %s %s\n' % (files, legacy_files)
 
-    def get_volume_attach_configuration_cmds(self, fcp_list, target_wwpns,
-                                             target_lun, multipath,
-                                             mount_point):
-        """rhel8 attach script generation"""
-        template = self.get_template("volumeops", "rhel8_attach_volume.j2")
-        target_filename = mount_point.replace('/dev/', '')
-        content = template.render(fcp_list=fcp_list,
-                                  wwpns=target_wwpns,
-                                  lun=target_lun,
-                                  target_filename=target_filename)
-        return content
+    def get_znetconfig_contents(self):
+        return '\n'.join(('cio_ignore -R',
+                          'znetconf -R -n',
+                          'udevadm trigger',
+                          'udevadm settle',
+                          'sleep 2',
+                          'znetconf -A',
+                          'cio_ignore -u',
+                          # at first boot, NetworkManager is not started yet
+                          'if systemctl -q is-active NetworkManager; then',
+                          '  nmcli connection reload',
+                          'fi'))
 
-    def get_volume_detach_configuration_cmds(self, fcp_list, target_wwpns,
-                                             target_lun, multipath,
-                                             mount_point, connections):
-        """rhel8 detach script generation"""
-        if connections > 0:
-            # if this volume is the last volume
-            # we need to know it and offline the FCP devices
-            is_last_volume = 0
-        else:
-            is_last_volume = 1
-        template = self.get_template("volumeops", "rhel8_detach_volume.j2")
-        target_filename = mount_point.replace('/dev/', '')
-        content = template.render(fcp_list=fcp_list,
-                                  wwpns=target_wwpns,
-                                  lun=target_lun,
-                                  target_filename=target_filename,
-                                  is_last_volume=is_last_volume)
-        return content
+    def create_active_net_interf_cmd(self):
+        return 'systemctl start zvmguestconfigure.service'
 
+    def get_scp_string(self, root, fcp, wwpn, lun):
+        if self._zfcp_boot == 'sles':
+            return _sles_scp_string(root, fcp, wwpn, lun)
+        return _rhel_scp_string(root, fcp, wwpn, lun)
 
-class rhel9(rhel8):
-    """RHEL 9 and later: NETH is configured with a NetworkManager keyfile.
-
-    ifcfg files are deprecated on RHEL 9 (the network-scripts directory is
-    not even present by default) and are no longer read on RHEL 10.
-    """
-
-    _NM_KEYFILE_DIR = '/etc/NetworkManager/system-connections/'
+    def get_zipl_script_lines(self, image, ramdisk, root, fcp, wwpn, lun):
+        if self._zfcp_boot == 'sles':
+            return _sles_zipl_script_lines(image, ramdisk, root, fcp, wwpn,
+                                           lun)
+        return _rhel_zipl_script_lines(image, ramdisk, root, fcp, wwpn, lun)
 
     def get_neth_cfg(self, network, intf_name):
         """Return (filename, cfg_str) for a NETH NetworkManager keyfile."""
         filename = '%s%s.nmconnection' % (self._NM_KEYFILE_DIR, intf_name)
         params = self._parse_neth_params(network)
-
-        cfg_str = '[connection]\n'
-        cfg_str += 'id=%s\n' % intf_name
-        cfg_str += 'type=ethernet\n'
-        cfg_str += 'interface-name=%s\n' % intf_name
-        cfg_str += 'autoconnect=true\n'
-
-        if params['mtu']:
-            cfg_str += '\n[ethernet]\n'
-            cfg_str += 'mtu=%s\n' % params['mtu']
-
-        cfg_str += '\n[ipv4]\n'
-        if params['method'] == 'static':
-            cfg_str += 'method=manual\n'
-            if params['ip']:
-                addr = params['ip']
-                if params['prefixlen']:
-                    addr += '/' + params['prefixlen']
-                if params['gateway']:
-                    addr += ',' + params['gateway']
-                cfg_str += 'address1=%s\n' % addr
-        else:
-            cfg_str += 'method=auto\n'
-        if params['dns']:
-            cfg_str += 'dns=%s;\n' % ';'.join(params['dns'])
+        cfg_str = self._keyfile(intf_name, params['method'], params['ip'],
+                                params['prefixlen'], params['gateway'],
+                                params['dns'], params['mtu'],
+                                intf_name=intf_name)
         return filename, cfg_str
 
     def get_neth_file_cmd(self, filename):
@@ -748,11 +822,29 @@ class rhel9(rhel8):
         return 'install -m 600 /dev/null %s\n' % shlex.quote(filename)
 
 
-class rhel10(rhel9):
-    pass
+class rhel9(LinuxNetworkManagerDist):
+    _device_prefix = 'enc'
+    _volume_template = 'rhel8'
+    _zfcp_boot = 'rhel'
 
 
-class rhcos(LinuxDist):
+class rhel10(LinuxNetworkManagerDist):
+    _device_prefix = 'enc'
+    _volume_template = 'rhel8'
+    _zfcp_boot = 'rhel'
+
+
+class sles16(LinuxNetworkManagerDist):
+    _device_prefix = 'enc'
+    _volume_template = 'sles'
+    _zfcp_boot = 'sles'
+
+
+class LinuxCoreOSDist(LinuxDist):
+    """Network configured with the fixed_ip_param kernel parameter
+    (Red Hat CoreOS)
+    """
+
     def create_coreos_parameter(self, network_info, userid=''):
         try:
             # TODO: fix the limitation that assuming the first NIC configured
@@ -888,11 +980,21 @@ class rhcos(LinuxDist):
         pass
 
 
-class rhcos4(rhcos):
+class rhcos4(LinuxCoreOSDist):
     pass
 
 
-class sles(LinuxDist):
+class LinuxWickedDist(LinuxDist):
+    """Network configured with wicked ifcfg files in
+    /etc/sysconfig/network/ (SLES 12 and 15)
+
+    Subclasses set:
+    - _static_dns: whether the DNS servers are written into
+      NETCONFIG_DNS_STATIC_SERVERS
+    """
+    _static_dns = False
+    _volume_template = 'sles'
+
     def _get_network_file_path(self):
         return '/etc/sysconfig/network/'
 
@@ -1088,28 +1190,19 @@ class sles(LinuxDist):
         return rules_str
 
     def get_scp_string(self, root, fcp, wwpn, lun):
-        return ("=root=%(root)s "
-                "zfcp.device=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s") % {
-                'root': root, 'fcp': fcp, 'wwpn': wwpn, 'lun': lun}
+        return _sles_scp_string(root, fcp, wwpn, lun)
 
     def get_zipl_script_lines(self, image, ramdisk, root, fcp, wwpn, lun):
-        return ['#!/bin/bash\n',
-                ('echo -e "[defaultboot]\\n'
-                 'default=boot-from-volume\\n'
-                 '[boot-from-volume]\\n'
-                 'image=%(image)s\\n'
-                 'target = /boot/zipl\\n'
-                 'ramdisk=%(ramdisk)s\\n'
-                 'parameters=\\"root=%(root)s '
-                 'zfcp.device=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s\\""'
-                 '>/etc/zipl_volume.conf\n'
-                 'mkinitrd\n'
-                 'zipl -c /etc/zipl_volume.conf')
-                % {'image': image, 'ramdisk': ramdisk, 'root': root,
-                   'fcp': fcp, 'wwpn': wwpn, 'lun': lun}]
+        return _sles_zipl_script_lines(image, ramdisk, root, fcp, wwpn, lun)
 
     def _enable_network_interface(self, device, ip, broadcast):
-        return ''
+        if len(broadcast) > 0:
+            activeIP_str = 'ip addr add %s broadcast %s dev %s\n' % (ip,
+                                                    broadcast, device)
+        else:
+            activeIP_str = 'ip addr add %s dev %s\n' % (ip, device)
+        activeIP_str += 'ip link set dev %s up\n' % device
+        return activeIP_str
 
     def _get_clean_command(self):
         files = os.path.join(self._get_network_file_path(),
@@ -1133,145 +1226,45 @@ class sles(LinuxDist):
                                         '/boot/zipl/active_devices.txt')
         return cmd
 
-    def get_volume_attach_configuration_cmds(self, fcp_list, target_wwpns,
-                                             target_lun, multipath,
-                                             mount_point):
-        """sles attach script generation"""
-        template = self.get_template("volumeops", "sles_attach_volume.j2")
-        target_filename = mount_point.replace('/dev/', '')
-        # TODO(bill): also consider is first attach or not
-        content = template.render(fcp_list=fcp_list,
-                                  wwpns=target_wwpns,
-                                  lun=target_lun,
-                                  target_filename=target_filename)
-        return content
-
-    def get_volume_detach_configuration_cmds(self, fcp_list, target_wwpns,
-                                             target_lun, multipath,
-                                             mount_point, connections):
-        """sles detach script generation"""
-        if connections > 0:
-            # if this volume is the last volume
-            # we need to know it and offline the FCP devices
-            is_last_volume = 0
-        else:
-            is_last_volume = 1
-        template = self.get_template("volumeops", "sles_detach_volume.j2")
-        target_filename = mount_point.replace('/dev/', '')
-        content = template.render(fcp_list=fcp_list,
-                                  wwpns=target_wwpns,
-                                  lun=target_lun,
-                                  target_filename=target_filename,
-                                  is_last_volume=is_last_volume)
-        return content
-
-
-class sles11(sles):
-    def get_znetconfig_contents(self):
-        return '\n'.join(('cio_ignore -R',
-                          'znetconf -R -n',
-                          'sleep 2',
-                          'udevadm trigger',
-                          'udevadm settle',
-                          'sleep 2',
-                          'znetconf -A',
-                          'service network restart',
-                          'cio_ignore -u'))
-
-    def create_active_net_interf_cmd(self):
-        return 'service zvmguestconfigure start'
-
-
-class sles12(sles):
-    def get_znetconfig_contents(self):
-        remove_route = 'rm -f %s/ifroute-eth*' % self._get_network_file_path()
-        return '\n'.join(('cio_ignore -R',
-                          'znetconf -R -n',
-                          'sleep 2',
-                          remove_route,
-                          'udevadm trigger',
-                          'udevadm settle',
-                          'sleep 2',
-                          'znetconf -A',
-                          'cio_ignore -u',
-                          'wicked ifreload all'))
-
-    def get_scp_string(self, root, fcp, wwpn, lun):
-        return ("=root=%(root)s zfcp.allow_lun_scan=0 "
-                "zfcp.device=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s") % {
-                'root': root, 'fcp': fcp, 'wwpn': wwpn, 'lun': lun}
-
-    def get_zipl_script_lines(self, image, ramdisk, root, fcp, wwpn, lun):
-        return ['#!/bin/bash\n',
-                ('echo -e "[defaultboot]\\n'
-                 'default=boot-from-volume\\n'
-                 '[boot-from-volume]\\n'
-                 'image=%(image)s\\n'
-                 'target = /boot/zipl\\n'
-                 'ramdisk=%(ramdisk)s\\n'
-                 'parameters=\\"root=%(root)s '
-                 'zfcp.device=0.0.%(fcp)s,0x%(wwpn)s,0x%(lun)s '
-                 'zfcp.allow_lun_scan=0\\""'
-                 '>/etc/zipl_volume.conf\n'
-                 'mkinitrd\n'
-                 'zipl -c /etc/zipl_volume.conf')
-                % {'image': image, 'ramdisk': ramdisk, 'root': root,
-                   'fcp': fcp, 'wwpn': wwpn, 'lun': lun}]
-
     def create_active_net_interf_cmd(self):
         return 'systemctl start zvmguestconfigure.service'
 
-    def _enable_network_interface(self, device, ip, broadcast):
-        if len(broadcast) > 0:
-            activeIP_str = 'ip addr add %s broadcast %s dev %s\n' % (ip,
-                                                    broadcast, device)
-        else:
-            activeIP_str = 'ip addr add %s dev %s\n' % (ip, device)
-        activeIP_str += 'ip link set dev %s up\n' % device
-        return activeIP_str
-
-
-class sles15(sles12):
-    """docstring for sles15"""
     def get_znetconfig_contents(self):
         remove_route = 'rm -f %s/ifroute-eth*' % self._get_network_file_path()
-        replace_var = 'NETCONFIG_DNS_STATIC_SERVERS'
-        replace_file = '/etc/sysconfig/network/config'
-        remove_dns_cfg = "sed -i '/^\s*%s=\"/d' %s" % (replace_var,
-                replace_file)
-
-        if self.dns_v4:
-            dns_addrs = ' '.join(self.dns_v4)
-            netconfig_dns = '%s="%s"' % (replace_var, dns_addrs)
-            set_dns = "echo '%s' >> %s" % (netconfig_dns, replace_file)
-
-            return '\n'.join(('cio_ignore -R',
-                              'znetconf -R -n',
-                              'sleep 2',
-                              remove_route,
-                              remove_dns_cfg,
-                              set_dns,
-                              'udevadm trigger',
-                              'udevadm settle',
-                              'sleep 2',
-                              'znetconf -A',
-                              'cio_ignore -u',
-                              'wicked ifreload all'))
-        else:
-            return '\n'.join(('cio_ignore -R',
-                              'znetconf -R -n',
-                              'sleep 2',
-                              remove_route,
-                              remove_dns_cfg,
-                              'udevadm trigger',
-                              'udevadm settle',
-                              'sleep 2',
-                              'znetconf -A',
-                              'cio_ignore -u',
-                              'wicked ifreload all'))
+        commands = ['cio_ignore -R',
+                    'znetconf -R -n',
+                    'sleep 2',
+                    remove_route]
+        if self._static_dns:
+            replace_var = 'NETCONFIG_DNS_STATIC_SERVERS'
+            replace_file = '/etc/sysconfig/network/config'
+            commands.append("sed -i '/^\\s*%s=\"/d' %s" % (replace_var,
+                                                            replace_file))
+            if self.dns_v4:
+                dns_addrs = ' '.join(self.dns_v4)
+                netconfig_dns = '%s="%s"' % (replace_var, dns_addrs)
+                commands.append("echo '%s' >> %s" % (netconfig_dns,
+                                                     replace_file))
+        commands += ['udevadm trigger',
+                     'udevadm settle',
+                     'sleep 2',
+                     'znetconf -A',
+                     'cio_ignore -u',
+                     'wicked ifreload all']
+        return '\n'.join(commands)
 
 
-class ubuntu(LinuxDist):
+class sles12(LinuxWickedDist):
+    pass
+
+
+class sles15(LinuxWickedDist):
+    _static_dns = True
+
+
+class LinuxNetplanDist(LinuxDist):
+    """Network configured with netplan (Ubuntu 20.04 and later)"""
+
     def create_network_configuration_files(self, file_path, guest_networks,
                                            first, active=False):
         """Generate network configuration files for guest VM
@@ -1304,34 +1297,93 @@ class ubuntu(LinuxDist):
         cfg_files = []
         cmd_strings = ''
         network_config_file_name = self._get_network_file()
-        network_cfg_str = 'auto lo\n'
-        network_cfg_str += 'iface lo inet loopback\n'
         net_enable_cmd = ''
         if first:
             clean_cmd = self._get_clean_command()
         else:
             clean_cmd = ''
-            network_cfg_str = ''
 
+        device_cfg = {}
         for idx, network in enumerate(guest_networks):
             # Mark 1st network in guest_networks as primary
             network['primary'] = True if idx == 0 else False
+
             base_vdev = network['nic_vdev'].lower()
-            network_hw_config_fname = self._get_device_filename(base_vdev)
-            network_hw_config_str = self._get_network_hw_config_str(base_vdev)
-            cfg_files.append((network_hw_config_fname, network_hw_config_str))
-            (cfg_str, dns_str) = self._generate_network_configuration(network,
+            device = self._get_device_name(base_vdev)
+
+            device_cfg_str = self._generate_network_configuration(network,
                                     base_vdev)
-            LOG.debug('Network configure file content is: %s', cfg_str)
-            network_cfg_str += cfg_str
-            if len(dns_str) > 0:
-                network_cfg_str += dns_str
+            device_cfg[device] = device_cfg_str
+        # For Ubuntu 20.04 and later, when there are multi NICs,
+        # there is still 1 network config yml file, all NICs are
+        # written in this file, example is:
+        #  network:
+        #   ethernets:
+        #    enc1000:
+        #     addresses:
+        #     - 172.26.54.179/17
+        #     mtu: '1500'
+        #     routes:
+        #     - to: 0.0.0.0/0
+        #       via: 172.26.0.1
+        #    enc1003:
+        #     addresses:
+        #     - 192.168.6.5/24
+        #     mtu: '1500'
+        #  version: 2
+        cfg_str = {'network':
+                    {'version': 2,
+                     'ethernets': device_cfg
+                    }
+                  }
+        LOG.debug('Network configure file content is: %s', cfg_str)
+
         if first:
-            cfg_files.append((network_config_file_name, network_cfg_str))
+            cfg_files.append((network_config_file_name, cfg_str))
         else:
-            cmd_strings = ('echo "%s" >>%s\n' % (network_cfg_str,
-                                                 network_config_file_name))
+            # TODO: create interface with cmd_strings after VM deployed
+            raise Exception('Ubuntu20 is not supported to create interface'
+                            'after VM deployed.')
+
         return cfg_files, cmd_strings, clean_cmd, net_enable_cmd
+
+    def _generate_network_configuration(self, network, vdev):
+        ip_v4 = dns_str = gateway_v4 = ''
+        cidr = mtu = ''
+        dns_v4 = []
+        if (('ip_addr' in network.keys()) and
+            (network['ip_addr'] is not None)):
+            ip_v4 = network['ip_addr']
+
+        # only the first interface gets the default route, as with the
+        # other network mechanisms
+        if (('gateway_addr' in network.keys()) and
+            (network['gateway_addr'] is not None) and network['primary']):
+            gateway_v4 = network['gateway_addr']
+
+        if (('dns_addr' in network.keys()) and
+            (network['dns_addr'] is not None) and
+            (len(network['dns_addr']) > 0)):
+            for dns in network['dns_addr']:
+                dns_str += 'nameserver ' + dns + '\n'
+                dns_v4.append(dns)
+
+        if (('cidr' in network.keys()) and
+            (network['cidr'] is not None)):
+            cidr = network['cidr'].split('/')[1]
+
+        if (('mtu' in network.keys()) and
+            (network['mtu'] is not None)):
+            mtu = str(network['mtu'])
+
+        cfg_str = {'addresses': [ip_v4 + '/' + cidr],
+                   'mtu': mtu}
+        if gateway_v4:
+            # 'gateway4' is deprecated in newer netplan releases
+            cfg_str['routes'] = [{'to': '0.0.0.0/0', 'via': gateway_v4}]
+        if dns_v4:
+            cfg_str['nameservers'] = {'addresses': dns_v4}
+        return cfg_str
 
     def get_network_configuration_files(self, vdev):
         vdev = vdev.lower()
@@ -1362,80 +1414,65 @@ class ubuntu(LinuxDist):
         return cmd
 
     def get_neth_cfg(self, network, intf_name):
-        """Return (filename, cfg_str) for a NETH config file (Ubuntu16 /etc/network/interfaces format)."""
-        filename = '/etc/network/interfaces.d/' + intf_name
+        """Return (filename, cfg_dict) for a NETH config file (Ubuntu20+ Netplan YAML format)."""
+        filename = '/etc/netplan/60-neth-%s.yaml' % intf_name
         params = self._parse_neth_params(network)
-
-        cfg_str = 'auto ' + intf_name + '\n'
-        cfg_str += 'iface ' + intf_name + ' inet ' + params['method'] + '\n'
-        if params['method'] == 'static':
-            cfg_str += 'address ' + params['ip'] + '\n'
-            cfg_str += 'netmask ' + params['netmask'] + '\n'
-            if params['broadcast']:
-                cfg_str += 'broadcast ' + params['broadcast'] + '\n'
+        if params['method'] == 'dhcp':
+            device_cfg = {'dhcp4': True}
+        else:
+            if params['ip']:
+                if params['prefixlen']:
+                    addr_str = '%s/%s' % (params['ip'], params['prefixlen'])
+                else:
+                    addr_str = params['ip']
+                addresses = [addr_str]
+            else:
+                addresses = []
+            device_cfg = {
+                'addresses': addresses,
+            }
             if params['gateway']:
-                cfg_str += 'gateway ' + params['gateway'] + '\n'
+                # 'gateway4' is deprecated in newer netplan releases
+                device_cfg['routes'] = [{'to': '0.0.0.0/0',
+                                         'via': params['gateway']}]
         if params['mtu']:
-            cfg_str += 'mtu ' + params['mtu'] + '\n'
+            device_cfg['mtu'] = int(params['mtu'])
         if params['dns']:
-            cfg_str += 'dns-nameservers ' + ' '.join(params['dns']) + '\n'
-        return filename, cfg_str
+            device_cfg['nameservers'] = {'addresses': params['dns']}
+        cfg_dict = {'network': {'version': 2, 'ethernets': {intf_name: device_cfg}}}
+        return filename, cfg_dict
+
+    def get_neth_file_cmd(self, filename):
+        # Recent netplan warns about config files readable by others.
+        # invokeScript.sh writes the file with 'cat >', which keeps the mode
+        # of an existing file, so create it as 0600 first.
+        return 'install -m 600 /dev/null %s\n' % shlex.quote(filename)
 
     def _get_network_file(self):
-        return '/etc/network/interfaces'
+        return '/etc/netplan/00-zvmguestconfigure-config.yaml'
+
+    def _get_network_file_path(self):
+        return '/etc/netplan/'
+
+    def _get_device_filename(self, device_num):
+        return '/etc/netplan/' + str(device_num) + '.yaml'
+
+    def get_znetconfig_contents(self):
+        return '\n'.join(('cio_ignore -R',
+                          'znetconf -R -n',
+                          'sleep 2',
+                          'udevadm trigger',
+                          'udevadm settle',
+                          'sleep 2',
+                          'znetconf -A',
+                          'netplan apply',
+                          'cio_ignore -u'))
 
     def _get_cfg_str(self, device, method, broadcast_v4, gateway_v4, ip_v4,
                      netmask_v4, mtu):
-        cfg_str = 'auto ' + device + '\n'
-        cfg_str += 'iface ' + device + ' inet ' + method + '\n'
-        if method == 'static':
-            cfg_str += 'address ' + ip_v4 + '\n'
-            cfg_str += 'netmask ' + netmask_v4 + '\n'
-            cfg_str += 'broadcast ' + broadcast_v4 + '\n'
-            cfg_str += 'gateway ' + gateway_v4 + '\n'
-        if mtu:
-            cfg_str += 'mtu ' + mtu + '\n'
-        return cfg_str
-
-    def _generate_network_configuration(self, network, vdev):
-        method = 'static'
-        ip_v4 = dns_str = gateway_v4 = ''
-        netmask_v4 = broadcast_v4 = ''
-        if (('method' in network.keys()) and
-            (network['method'] is not None)):
-            method = network['method']
-
-        if (('ip_addr' in network.keys()) and
-            (network['ip_addr'] is not None)):
-            ip_v4 = network['ip_addr']
-
-        if (('gateway_addr' in network.keys()) and
-            (network['gateway_addr'] is not None) and network['primary']):
-            gateway_v4 = network['gateway_addr']
-
-        if (('dns_addr' in network.keys()) and
-            (network['dns_addr'] is not None) and
-            (len(network['dns_addr']) > 0)):
-            for dns in network['dns_addr']:
-                dns_str += 'dns-nameservers ' + dns + '\n'
-
-        if (('cidr' in network.keys()) and
-            (network['cidr'] is not None)):
-            ip_cidr = network['cidr']
-            netmask_v4 = str(netaddr.IPNetwork(ip_cidr).netmask)
-            broadcast_v4 = str(netaddr.IPNetwork(ip_cidr).broadcast)
-            if broadcast_v4 == 'None':
-                broadcast_v4 = ''
-
-        if (('mtu' in network.keys()) and
-            (network['mtu'] is not None)):
-            mtu = str(network['mtu'])
-
-        device = self._get_device_name(vdev)
-        cfg_str = self._get_cfg_str(device, method, broadcast_v4, gateway_v4,
-                                    ip_v4, netmask_v4, mtu)
-
-        return cfg_str, dns_str
+        # not used: the configuration is a netplan YAML document,
+        # see _generate_network_configuration()
+        return ''
 
     def _get_route_str(self, method, gateway_v4):
         return ''
@@ -1451,31 +1488,6 @@ class ubuntu(LinuxDist):
 
     def _get_dns_filename(self):
         return ''
-
-    def _get_device_filename(self, device_num):
-        return '/etc/sysconfig/hardware/config-ccw-0.0.' + str(device_num)
-
-    def _get_network_hw_config_str(self, base_vdev):
-        ccwgroup_chans_str = ' '.join((
-                            '0.0.' + str(hex(int(base_vdev, 16)))[2:],
-                            '0.0.' + str(hex(int(base_vdev, 16) + 1))[2:],
-                            '0.0.' + str(hex(int(base_vdev, 16) + 2))[2:]))
-        return '\n'.join(('CCWGROUP_CHANS=(' + ccwgroup_chans_str + ')',
-                          'QETH_OPTIONS=layer2'))
-
-    def _get_network_file_path(self):
-        pass
-
-    def get_znetconfig_contents(self):
-        return '\n'.join(('cio_ignore -R',
-                          'znetconf -R -n',
-                          'sleep 2',
-                          'udevadm trigger',
-                          'udevadm settle',
-                          'sleep 2',
-                          'znetconf -A',
-                          '/etc/init.d/networking restart',
-                          'cio_ignore -u'))
 
     def _get_udev_configuration(self, device, dev_channel):
         return ''
@@ -1581,198 +1593,19 @@ class ubuntu(LinuxDist):
         return content
 
 
-class ubuntu16(ubuntu):
+class ubuntu20(LinuxNetplanDist):
     pass
 
 
-class ubuntu20(ubuntu):
-    def _get_device_filename(self, device_num):
-        return '/etc/netplan/' + str(device_num) + '.yaml'
-
-    def _get_network_file(self):
-        return '/etc/netplan/00-zvmguestconfigure-config.yaml'
-
-    def _get_network_file_path(self):
-        return '/etc/netplan/'
-
-    def get_znetconfig_contents(self):
-        return '\n'.join(('cio_ignore -R',
-                          'znetconf -R -n',
-                          'sleep 2',
-                          'udevadm trigger',
-                          'udevadm settle',
-                          'sleep 2',
-                          'znetconf -A',
-                          'netplan apply',
-                          'cio_ignore -u'))
-
-    def create_network_configuration_files(self, file_path, guest_networks,
-                                           first, active=False):
-        """Generate network configuration files for guest VM
-        :param list guest_networks:  a list of network info for the guest.
-               It has one dictionary that contain some of the below keys for
-               each network, the format is:
-               {'method': (str) NIC initialization method,
-               'ip_addr': (str) IP address,
-               'dns_addr': (list) DNS addresses,
-               'gateway_addr': (str) gateway address,
-               'cidr': (str) CIDR format
-               'nic_vdev': (str) VDEV of the NIC}
-
-               Example for guest_networks:
-               [{'ip_addr': '192.168.95.10',
-               'dns_addr': ['9.0.2.1', '9.0.3.1'],
-               'gateway_addr': '192.168.95.1',
-               'cidr': "192.168.95.0/24",
-               'nic_vdev': '1000'},
-               {'ip_addr': '192.168.96.10',
-               'dns_addr': ['9.0.2.1', '9.0.3.1'],
-               'gateway_addr': '192.168.96.1',
-               'cidr': "192.168.96.0/24",
-               'nic_vdev': '1003'},
-               {'method': 'dhcp'
-               'nic_vdev': '1004',
-               'mac_addr': '02:00:00:ab:cd:ef'}
-               ]
-        """
-        cfg_files = []
-        cmd_strings = ''
-        network_config_file_name = self._get_network_file()
-        net_enable_cmd = ''
-        if first:
-            clean_cmd = self._get_clean_command()
-        else:
-            clean_cmd = ''
-
-        device_cfg = {}
-        for idx, network in enumerate(guest_networks):
-            # Mark 1st network in guest_networks as primary
-            network['primary'] = True if idx == 0 else False
-
-            base_vdev = network['nic_vdev'].lower()
-            device = self._get_device_name(base_vdev)
-
-            device_cfg_str = self._generate_network_configuration(network,
-                                    base_vdev)
-            device_cfg[device] = device_cfg_str
-        # For Ubuntu20 and Ubuntu 22, when there are multi NICs,
-        # there is still 1 network config yml file, all NICs are
-        # written in this file, example is:
-        #  network:
-        #   ethernets:
-        #    enc1000:
-        #     addresses:
-        #     - 172.26.54.179/17
-        #     gateway4: 172.26.0.1
-        #     mtu: '1500'
-        #    enc1003:
-        #     addresses:
-        #     - 192.168.6.5/24
-        #     gateway4: '192.168.6.1'
-        #     mtu: '1500'
-        #  version: 2
-        cfg_str = {'network':
-                    {'version': 2,
-                     'ethernets': device_cfg
-                    }
-                  }
-        LOG.debug('Network configure file content is: %s', cfg_str)
-
-        if first:
-            cfg_files.append((network_config_file_name, cfg_str))
-        else:
-            # TODO: create interface with cmd_strings after VM deployed
-            raise Exception('Ubuntu20 is not supported to create interface'
-                            'after VM deployed.')
-
-        return cfg_files, cmd_strings, clean_cmd, net_enable_cmd
-
-    def _generate_network_configuration(self, network, vdev):
-        ip_v4 = dns_str = gateway_v4 = ''
-        cidr = mtu = ''
-        dns_v4 = []
-        if (('ip_addr' in network.keys()) and
-            (network['ip_addr'] is not None)):
-            ip_v4 = network['ip_addr']
-
-        if (('gateway_addr' in network.keys()) and
-            (network['gateway_addr'] is not None)):
-            gateway_v4 = network['gateway_addr']
-
-        if (('dns_addr' in network.keys()) and
-            (network['dns_addr'] is not None) and
-            (len(network['dns_addr']) > 0)):
-            for dns in network['dns_addr']:
-                dns_str += 'nameserver ' + dns + '\n'
-                dns_v4.append(dns)
-
-        if (('cidr' in network.keys()) and
-            (network['cidr'] is not None)):
-            cidr = network['cidr'].split('/')[1]
-
-        if (('mtu' in network.keys()) and
-            (network['mtu'] is not None)):
-            mtu = str(network['mtu'])
-
-        if dns_v4:
-            cfg_str = {'addresses': [ip_v4 + '/' + cidr],
-                       'gateway4': gateway_v4,
-                       'mtu': mtu,
-                       'nameservers':
-                           {'addresses': dns_v4}
-                       }
-        else:
-            cfg_str = {'addresses': [ip_v4 + '/' + cidr],
-                        'gateway4': gateway_v4,
-                        'mtu': mtu
-                       }
-        return cfg_str
-
-    def get_neth_cfg(self, network, intf_name):
-        """Return (filename, cfg_dict) for a NETH config file (Ubuntu20+ Netplan YAML format)."""
-        filename = '/etc/netplan/60-neth-%s.yaml' % intf_name
-        params = self._parse_neth_params(network)
-        if params['method'] == 'dhcp':
-            device_cfg = {'dhcp4': True}
-        else:
-            if params['ip']:
-                if params['prefixlen']:
-                    addr_str = '%s/%s' % (params['ip'], params['prefixlen'])
-                else:
-                    addr_str = params['ip']
-                addresses = [addr_str]
-            else:
-                addresses = []
-            device_cfg = {
-                'addresses': addresses,
-            }
-            if params['gateway']:
-                # 'gateway4' is deprecated in newer netplan releases
-                device_cfg['routes'] = [{'to': '0.0.0.0/0',
-                                         'via': params['gateway']}]
-        if params['mtu']:
-            device_cfg['mtu'] = int(params['mtu'])
-        if params['dns']:
-            device_cfg['nameservers'] = {'addresses': params['dns']}
-        cfg_dict = {'network': {'version': 2, 'ethernets': {intf_name: device_cfg}}}
-        return filename, cfg_dict
-
-    def get_neth_file_cmd(self, filename):
-        # Recent netplan warns about config files readable by others.
-        # invokeScript.sh writes the file with 'cat >', which keeps the mode
-        # of an existing file, so create it as 0600 first.
-        return 'install -m 600 /dev/null %s\n' % shlex.quote(filename)
-
-
-class ubuntu22(ubuntu20):
+class ubuntu22(LinuxNetplanDist):
     pass
 
 
-class ubuntu24(ubuntu20):
+class ubuntu24(LinuxNetplanDist):
     pass
 
 
-class ubuntu25(ubuntu20):
+class ubuntu26(LinuxNetplanDist):
     pass
 
 
@@ -1782,9 +1615,9 @@ class LinuxDistManager(object):
         return globals()[distro + release]
 
     def _parse_release(self, os_version, distro, remain):
-        supported = {'rhel': ['6', '7', '8', '9', '10'],
-                     'sles': ['11', '12', '15'],
-                     'ubuntu': ['16', '20', '22', '24', '25'],
+        supported = {'rhel': ['7', '8', '9', '10'],
+                     'sles': ['12', '15', '16'],
+                     'ubuntu': ['20', '22', '24', '26'],
                      'rhcos': ['4']}
         releases = supported[distro]
 

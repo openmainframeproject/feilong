@@ -22,6 +22,7 @@ overallRC;modID;rc;rs;errmsg
 300;10;300;15;Failed to live resize cpus of guest: '%(userid)s', error: enable new defined cpus failed: '%(err)s'.
 300;10;300;16;Failed to start the guest: '%(userid)s', %(msg)s
 300;10;300;17;Failed to live resize memory of guest: '%(userid)s', error: chmem command failed: '%(err)s'.
+300;10;300;18;Guest '%(userid)s' was renamed to '%(new_userid)s' in the z/VM directory, but updating the %(step)s failed, error: %(msg)s. Already updated: %(done)s. The remaining state must be corrected manually.
 **Operation on Network failed**
 300;20;300;1;Database operation failed, error: %(msg)s
 300;20;300;2;ZVMSDK network error: %(msg)s
@@ -92,6 +93,7 @@ overallRC;modID;rc;rs;errmsg
 409;None;409;22;Failed to delete FCP Multipath Template, error: %(msg)s
 409;None;409;23;Failed to create or update FCP Multipath Template, error: %(msg)s
 409;None;409;24;Failed to edit FCP Multipath Template, error: %(msg)s
+409;None;409;25;Failed to rename guest '%(userid)s', error: the guest must be powered off.
 **The operated object is deleted**
 410;None;410;;The operated object is deleted
 **ZVM SDK Internal Error**

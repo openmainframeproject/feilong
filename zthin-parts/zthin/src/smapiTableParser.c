@@ -32,6 +32,8 @@ static int handleNullTerminatedArrays(struct _vmApiInternalContext* vmapiContext
 
 static int handleArrays(struct _vmApiInternalContext* vmapiContextP, enum tableParserModes mode, int * tableStartingIndex, tableLayout table, tableParserParms * parms, void * previousStruct);
 
+int tryRecoveryUsingRequestId(struct _vmApiInternalContext* vmapiContextP, int sockId, int requestId, int * inputSize);
+
 int parseBufferWithTable(struct _vmApiInternalContext* vmapiContextP, enum tableParserModes mode, tableLayout table, tableParserParms *parms) {
     int temp, dataType, i, ii, rc, iSize, reachedByteCount;
     int cStringArrayPtrOffset, cStringArrayPtrIndex;
