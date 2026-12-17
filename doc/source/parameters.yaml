@@ -389,9 +389,11 @@ format_disk_required:
   type: string
 userid_list_guest:
   description: |
-      A string that contains a single userid or userids delimited by commas,
-      like ``id1, id2, id3``.
-  in: path
+      A single userid, userids delimited by commas (for example,
+      ``userid=id1,id2,id3``), repeated ``userid`` query parameters
+      (for example, ``userid=id1&userid=id2``), or a combination of both
+      (for example, ``userid=id1,id2&userid=id3``).
+  in: query
   required: true
   type: string
 stats_guest:
