@@ -202,7 +202,7 @@ do
 
     echo "Start to execute udev settle"
     echo "add" >> /sys/bus/ccw/devices/0.0.$fcp/uevent
-    if [[ $(which udevadm 2> /dev/null) != '' ]]; then
+    if command -v udevadm > /dev/null; then
         udevadm settle
         echo "Execution of udevadm settle was done"
     else

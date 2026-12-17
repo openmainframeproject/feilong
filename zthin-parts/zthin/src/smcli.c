@@ -17,7 +17,34 @@
  * limitations under the License.
  */
 
+#include <unistd.h>
 #include "wrapperutils.h"
+#include "smcliAsynchronous.h"
+#include "smcliAuthorization.h"
+#include "smcliCheck.h"
+#include "smcliDelete.h"
+#include "smcliDirectory.h"
+#include "smcliEvent.h"
+#include "smcliImage.h"
+#include "smcliImageDefinition.h"
+#include "smcliMetadata.h"
+#include "smcliName.h"
+#include "smcliNetwork.h"
+#include "smcliPage.h"
+#include "smcliProcess.h"
+#include "smcliProfile.h"
+#include "smcliPrototype.h"
+#include "smcliQuery.h"
+#include "smcliResponse.h"
+#include "smcliSMAPI.h"
+#include "smcliSSI.h"
+#include "smcliShared.h"
+#include "smcliStatic.h"
+#include "smcliSystem.h"
+#include "smcliUnDocumented.h"
+#include "smcliVMRelocate.h"
+#include "smcliVMRM.h"
+#include "smcliVirtual.h"
 
 /**
  * Internal query for async operations

@@ -51,5 +51,6 @@ static tableLayout SSI_Query_Layout = {
 };
 
 int smImage_SSI_Query(struct _vmApiInternalContext* vmapiContextP, vmApiSSIQueryOutput** outData);
+int smSSI_Query(struct _vmApiInternalContext* vmapiContextP, vmApiSSIQueryOutput** outData);
 
 #endif  /* VMAPISSI_H_ */
