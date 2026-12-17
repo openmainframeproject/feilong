@@ -464,13 +464,48 @@ class SLESTestCase(base.SDKTestCase):
         self.assertEqual("NAME='OSA Express Network card (1000)'", cfg_str[5])
         self.assertEqual("MTU='8000'", cfg_str[6])
 
-        cfg_str2 = net_conf_files[2][1].split('\n')
+        cfg_str2 = net_conf_files[1][1].split('\n')
         self.assertEqual("BOOTPROTO='static'", cfg_str2[0])
         self.assertEqual("IPADDR='192.168.96.11'", cfg_str2[1])
         self.assertEqual("NETMASK='255.255.255.0'", cfg_str2[2])
         self.assertEqual("BROADCAST='192.168.96.255'", cfg_str2[3])
         self.assertEqual("NAME='OSA Express Network card (1003)'", cfg_str2[5])
         self.assertEqual("MTU='1500'", cfg_str2[6])
+
+    def test_create_network_configuration_files_chzdev(self):
+        # the qeth device is configured with chzdev, which writes the
+        # 41-qeth udev rule of the distribution: no 51-qeth rule of our own
+        guest_networks = [{'ip_addr': '192.168.95.10',
+                           'gateway_addr': '192.168.95.1',
+                           'cidr': "192.168.95.0/24",
+                           'nic_vdev': '1000'}]
+        for sles_dist in (self.sles12_dist, self.sles15_dist):
+            (net_conf_files, net_conf_cmds,
+             clean_cmd, net_enable_cmd) = \
+                sles_dist.create_network_configuration_files(
+                    '/etc/sysconfig/network/', guest_networks, True,
+                    active=False)
+            self.assertEqual([], [f for f, c in net_conf_files
+                                  if 'qeth' in f])
+            self.assertIn(dist._chzdev_qeth_enable('1000', '1001', '1002'),
+                          net_conf_cmds)
+            self.assertNotIn('qeth_configure', net_conf_cmds)
+            self.assertIn('0.0.1000,0.0.1001,0.0.1002',
+                          net_conf_cmds)
+
+    def test_get_clean_command(self):
+        # the rules inherited from the source guest of the image are
+        # removed, as well as those written by older versions of Feilong
+        self.assertIn('rm -f /etc/udev/rules.d/41-qeth-0.0.* '
+                      '/etc/udev/rules.d/51-qeth-0.0.*\n',
+                      self.sles15_dist._get_clean_command())
+
+    def test_delete_vdev_info(self):
+        cmd = self.sles15_dist.delete_vdev_info('A00')
+        self.assertIn('rm -f /etc/udev/rules.d/51-qeth-0.0.a00.rules\n'
+                      'chzdev -d qeth 0.0.0a00:0.0.0a01:0.0.0a02\n', cmd)
+        self.assertIn("sed -i '/0.0.0a00/d' "
+                      "/etc/udev/rules.d/70-persistent-net.rules\n", cmd)
 
     @mock.patch('jinja2.Template.render')
     @mock.patch('zvmsdk.dist.LinuxDist.get_template')
