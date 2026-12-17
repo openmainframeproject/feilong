@@ -199,7 +199,7 @@ do
     done
 
     echo "Start to execute udev settle"
-    if [[ $(which udevadm 2> /dev/null) != '' ]]; then
+    if command -v udevadm > /dev/null; then
         udevadm settle
         echo "Execution of udevadm settle was done"
     else

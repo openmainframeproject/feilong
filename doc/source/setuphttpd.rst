@@ -288,7 +288,7 @@ Installation
 The following packages need to be installed:
 
 * apache2
-* libapache2-mod-wsgi
+* libapache2-mod-wsgi-py3
 
 Configuration
 -------------
@@ -304,9 +304,10 @@ Then execute command "a2ensite zvmsdk_wsgi" to enable the site.
     <VirtualHost *:8080>
         WSGIDaemonProcess zvmsdkwsgi user=zvmsdk group=zvmsdk processes=2 threads=5
             WSGIProcessGroup zvmsdkwsgi
+            WSGIApplicationGroup %{GLOBAL}
 
         WSGIScriptAlias / /usr/bin/zvmsdk-wsgi
-        <Directory /usr/lib/python2.7/dist-packages/zvmsdk/sdkwsgi>
+        <Directory /usr/lib/python3/dist-packages/zvmsdk/sdkwsgi>
             Require all granted
         </Directory>
 
@@ -316,6 +317,11 @@ Then execute command "a2ensite zvmsdk_wsgi" to enable the site.
         </Files>
         </Directory>
     </VirtualHost>
+
+``WSGIApplicationGroup %{GLOBAL}`` runs Feilong in the main Python interpreter.
+On recent distributions such as Ubuntu 26.04, PyJWT loads cryptography, whose
+Rust bindings cannot run in the sub-interpreters that mod_wsgi uses by default:
+without this line, every REST call fails with HTTP status 500.
 
 SSL is strongly recommended for security considerations. Refer to the specific web server 
 documentation on how to enable SSL.
