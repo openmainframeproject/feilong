@@ -164,6 +164,35 @@ class VMCPHandler:
                 'strError': str(e)
             }
 
+    def attach_pcif(self, pcif, userid):
+        """
+        Attach a PCI function to a virtual machine
+        via 'vmcp attach pcif <pcif> to <userid> as <pcif>'.
+
+        Input:
+           pcif   - PCI function device number, e.g. "00000112"
+           userid - target virtual machine
+        Output:
+           0 on success, non-zero on failure (also recorded in rh.results).
+        """
+        return self._run(["attach", "pcif", pcif, "to", userid,
+                          "as", pcif])["overallRC"]
+
+    def detach_pcif(self, pcif, userid):
+        """
+        Detach a PCI function from a virtual machine
+        via 'vmcp FOR <userid> CMD DETACH PCIF <pcif>'.
+
+        Input:
+           pcif   - PCI function device number, e.g. "00000112"
+           userid - target virtual machine
+        Output:
+           0 on success or if the function is already detached (HCP040E),
+           non-zero on failure (also recorded in rh.results).
+        """
+        return self._run(["FOR", userid, "CMD", "DETACH", "PCIF", pcif],
+                         tolerated=NOT_ATTACHED_PATTERN)["overallRC"]
+
     def query_pcif(self):
         """
         Query PCI function (PCIF) information via 'vmcp q pcif'.

@@ -281,6 +281,15 @@ Preparation on BYOL
       * - ``QUERY MDISK USERID userid vdev DETAILS``
         - G
         - Verify that the disk is linked to the guest
+      * - ``ATTACH PCIF <fid> TO <userid> AS <vdev>``
+        - B
+        - Attach a Network Express (NETH) PCI function to a guest
+      * - ``FOR userid CMD DETACH PCIF <pcif>``
+        - C, G
+        - Detach a Network Express (NETH) PCI function from an active guest
+      * - ``QUERY PCIF``
+        - B, G
+        - List Network Express PCI functions and their attachment status
 
    Class G is included in every z/VM user by default. The other classes
    must be added explicitly to the BYOL's directory entry. Add only the

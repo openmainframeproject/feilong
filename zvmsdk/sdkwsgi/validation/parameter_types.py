@@ -557,8 +557,10 @@ network_list = {
     'additionalProperties': False
 }
 
-# mac_addr, nic_id and hostname are accepted but ignored when configuring a
-# NETH interface.
+# mac_addr and hostname are accepted but ignored when configuring a NETH
+# interface. nic_id is the neutron port: it is recorded with the pcif in the
+# switch table so that couple and uncouple of this port are skipped, and so
+# that the port can be mapped back to the pcif.
 network_info = {
     'type': 'object',
     'properties': {

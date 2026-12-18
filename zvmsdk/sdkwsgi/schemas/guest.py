@@ -147,6 +147,42 @@ configure_network_interface_ip = {
 }
 
 
+attach_pcif = {
+    'type': 'object',
+    'properties': {
+        'info': {
+            'type': 'object',
+            'properties': {
+                'pcif': parameter_types.neth_pcif,
+                'active': parameter_types.boolean,
+            },
+            'required': ['pcif'],
+            'additionalProperties': False,
+        },
+    },
+    'required': ['info'],
+    'additionalProperties': False,
+}
+
+
+detach_pcif = {
+    'type': 'object',
+    'properties': {
+        'info': {
+            'type': 'object',
+            'properties': {
+                'os_version': parameter_types.os_version,
+                'pcif': parameter_types.neth_pcif,
+                'active': parameter_types.boolean,
+            },
+            'required': ['os_version', 'pcif'],
+            'additionalProperties': False,
+        },
+    },
+    'required': ['info'],
+    'additionalProperties': False,
+}
+
 config_minidisks = {
     'type': 'object',
     'properties': {

@@ -1240,6 +1240,9 @@ guest_network_info:
       the request is recorded with this identifier in the Feilong switch
       table, see ``POST /guests/{userid}/interface/ip``. If the ``pcif`` is
       already recorded with another ``nic_id``, it is reassigned to this one.
+      This links the neutron port to the PCI function, so that the couple and
+      uncouple requests for this port are skipped: a NETH interface has no
+      vswitch definition.
     - ``mac_addr``, ``hostname``: accepted and ignored. They are validated
       like the keys of the same name in ``guest_networks``, but have no
       effect on a NETH interface.
@@ -1261,6 +1264,28 @@ pcif_function:
   in: body
   required: true
   type: string
+neth_pcif_id:
+  description: |
+    PCI function ID of the Network Express (NETH) adapter, as 1 to 8
+    hexadecimal digits, e.g. ``00000112``. This is the virtual device ID
+    as seen by the guest (the ``function_id`` in the guest's sysfs), i.e.
+    the ``<vdev>`` part of the ``<fid>:<vdev>`` pair written to the user
+    directory as ``COMMAND ATTACH PCIF <fid> * AS <vdev>``.
+  in: body
+  required: true
+  type: string
+pcif_attach_info:
+  description: |
+    A dict containing the parameters for attaching a NETH PCI function.
+  in: body
+  required: true
+  type: dict
+pcif_detach_info:
+  description: |
+    A dict containing the parameters for detaching a NETH PCI function.
+  in: body
+  required: true
+  type: dict
 vswitch_info:
   description: |
     The vswitch update info.
