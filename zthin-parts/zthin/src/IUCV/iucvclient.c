@@ -18,8 +18,14 @@
  */
 #include <sys/types.h>
 #include <unistd.h>
+#include <syslog.h>
 #include "../IUCV/iucvclient.h"
 
+static int send_file_with_mode(int sockfd, char *src_path, int file_mode);
+
+/* Set when an upgrade of the IUCV server did not take: the command is then
+   sent with the lowest version, so that the current server runs it. */
+static int skip_upgrade = 0;
 
 /* print log to console and save it to /var/log/messages.
 * @param $1: the return value for client.
@@ -154,16 +160,23 @@ int prepare_commands(char* buffer, int argc, char *argv[])
 
     char tmp_buf[BUFFER_SIZE];
     sprintf(tmp_buf, "%s --version", FILE_PATH_IUCV_SERVER);
-    fp = popen(tmp_buf, "r");
-    if (fgets(tmp_buf, sizeof(tmp_buf), fp) != NULL)
+    if (skip_upgrade)
+    {
+        strcat(buffer, " 0.0.0.0");
+    }
+    else if ((fp = popen(tmp_buf, "r")) != NULL &&
+             fgets(tmp_buf, sizeof(tmp_buf), fp) != NULL)
     {
         //printf(tmp_buf);
         strcat(buffer, " ");
         strcat(buffer, tmp_buf);
         buffer[strlen(buffer)-1]='\0';//command has an enter;
     }
-    pclose(fp);
-    fp = NULL;
+    if (fp != NULL)
+    {
+        pclose(fp);
+        fp = NULL;
+    }
 
     /* 3.commands */
     for (i = 2; i < argc;i++)
@@ -225,10 +238,11 @@ int handle_upgrade(int sockfd, char* signal_buf)
             return returncode;
         }
     }
-    // iucvupgrade.sh
+    // iucvupgrade.sh, run by systemd as ExecReload= of iucvserd.service:
+    // it must be executable, whatever the mode of the installed file.
     sprintf(src_path, "%s/%s", FILE_PATH_IUCV_FOLDER, "iucvupgrade.sh");
     recv(sockfd, recv_buf, SMALL_BUFFER_SIZE, 0);
-    if ((returncode = send_file_to_server(sockfd, src_path))!= 0)
+    if ((returncode = send_file_with_mode(sockfd, src_path, 0755))!= 0)
     {
         printf("ERROR: Upgrade failed! Failed to send iucvupgrade.sh file");
         return returncode;
@@ -262,6 +276,14 @@ int get_file_mod(char *fileName)
 *         errno: if there are any socket connection error.
 */
 int send_file_to_server(int sockfd, char *src_path)
+{
+    return send_file_with_mode(sockfd, src_path, -1);
+}
+
+/* Same as send_file_to_server(), with the mode the file gets on the server.
+* @param $3: the mode, or -1 for the mode of the source file.
+*/
+static int send_file_with_mode(int sockfd, char *src_path, int file_mode)
 {
     char buffer[SMALL_BUFFER_SIZE],info[SMALL_BUFFER_SIZE];
     char *file_buf;
@@ -320,7 +342,8 @@ int send_file_to_server(int sockfd, char *src_path)
             if (fgets(buffer, sizeof(buffer), fp) != NULL)
             {
                 buffer[MD5_LENGTH]='\0';
-                sprintf(info,"FILE_SENT_OVER %s %o", buffer, get_file_mod(src_path));
+                sprintf(info,"FILE_SENT_OVER %s %o", buffer,
+                        file_mode >= 0 ? file_mode : get_file_mod(src_path));
             }
             send(sockfd, info, strlen(info) + 1, 0);
         }
@@ -372,6 +395,7 @@ int main(int argc, char *argv[])
     char* pos = NULL;
     int need_reconnect = 1;
     int check_upgrade_version = 0;
+    int connect_retries = UPGRADE_CONNECT_RETRIES;
 
     /* Print the log to console and /var/log/messages */
     // openlog(NULL, LOG_CONS, 0);
@@ -421,6 +445,14 @@ int main(int argc, char *argv[])
          /* Now connect to the server */
         if (connect(sockfd, (struct sockaddr*)&serv_addr, sizeof(serv_addr)) < 0)
         {
+            /* After an upgrade, the new server may not listen yet */
+            if (check_upgrade_version == 1 && connect_retries-- > 0)
+            {
+                close(sockfd);
+                sleep(1);
+                need_reconnect = 1;
+                continue;
+            }
             printAndLogIUCVserverReturnCodeReasonCodeoutput(SOCKET_ERROR, errno, "ERROR connecting socket:", 1);
             close(sockfd);
             return SOCKET_ERROR;
@@ -460,8 +492,21 @@ int main(int argc, char *argv[])
             {
                 if (check_upgrade_version == 1)
                 {
-                    printf("ERROR: Failed to make upgrade!\n");
-                    return IUCV_UPGRADE_FAILED;
+                    /* The upgrade did not take, for example because the new
+                       server does not start on the guest: run the command
+                       with the current server. */
+                    if (skip_upgrade)
+                    {
+                        printf("ERROR: Failed to make upgrade!\n");
+                        close(sockfd);
+                        return IUCV_UPGRADE_FAILED;
+                    }
+                    syslog(LOG_WARNING, "The IUCV server of %s could not be upgraded, "
+                           "running the command with its current server", argv[1]);
+                    skip_upgrade = 1;
+                    close(sockfd);
+                    need_reconnect = 1;
+                    break;
                 }
                 //printf("Need to make %s upgrade!\n", buffer);
                 if ((returncode = handle_upgrade(sockfd, buffer)) != 0)
