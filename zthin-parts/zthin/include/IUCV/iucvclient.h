@@ -53,6 +53,8 @@
 #define IUCV_SERVER_NEED_UPGRADE "need_upgrade"
 #define UPGRADE_NEEDED_SYSTEMD "UPGRADE_NEEDED_SYSTEMD"
 #define UPGRADE_NEEDED_SYSTEMV "UPGRADE_NEEDED_SYSTEMV"
+/* Connection attempts, one per second, while the upgraded server starts */
+#define UPGRADE_CONNECT_RETRIES 30
 
 /*functions*/
 int printAndLogIUCVserverReturnCodeReasonCodeoutput(int returncode, int reasoncode, char * message, int with_strerr);
