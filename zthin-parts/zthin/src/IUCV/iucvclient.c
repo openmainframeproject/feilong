@@ -18,6 +18,7 @@
  */
 #include <sys/types.h>
 #include <unistd.h>
+#include <sys/wait.h>
 #include <syslog.h>
 #include "../IUCV/iucvclient.h"
 
@@ -26,6 +27,54 @@ static int send_file_with_mode(int sockfd, char *src_path, int file_mode);
 /* Set when an upgrade of the IUCV server did not take: the command is then
    sent with the lowest version, so that the current server runs it. */
 static int skip_upgrade = 0;
+
+/* Set during an upgrade of the IUCV server: the errors then go to the
+   system log only, so that they do not mix with the output of the command. */
+static int upgrading = 0;
+
+int main(int argc, char *argv[]);
+
+/* The server closes its listening socket after each connection and creates
+   it again, up to 2 seconds later after a failed upgrade: a connection made
+   meanwhile is lost before the server reads the command, with no output.
+   Wait before connecting again at once after a connection. */
+static void wait_for_server(void)
+{
+    sleep(1);
+}
+
+/* Servers up to version 0.0.0.1 take RHEL x.6 and its rebuilds for RHEL 6,
+   and store the systemd unit in /etc/init.d, which minimal installations
+   do not have: create it, with the current server.
+* @param $1: the userid of the guest
+*
+* @return the return code of the command, -1 if it could not run.
+*/
+static int prepare_sysv_upgrade(char *userid)
+{
+    char *prep_argv[] = {"iucvclnt", userid, "mkdir -p /etc/init.d", NULL};
+    int fd, status;
+    pid_t pid;
+
+    fflush(stdout);
+    wait_for_server();
+    if ((pid = fork()) == 0)
+    {
+        /* Run the command like "iucvclnt userid mkdir -p /etc/init.d",
+           without upgrade and without output */
+        if ((fd = open("/dev/null", O_WRONLY)) >= 0)
+        {
+            dup2(fd, STDOUT_FILENO);
+            dup2(fd, STDERR_FILENO);
+        }
+        skip_upgrade = 1;
+        _exit(main(3, prep_argv));
+    }
+    if (pid < 0 || waitpid(pid, &status, 0) < 0)
+        return -1;
+    wait_for_server();
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
 
 /* print log to console and save it to /var/log/messages.
 * @param $1: the return value for client.
@@ -37,6 +86,11 @@ static int skip_upgrade = 0;
 */
 int printAndLogIUCVserverReturnCodeReasonCodeoutput(int returncode, int reasoncode, char * message, int with_strerr)
 {
+    if (upgrading)
+    {
+        syslog(LOG_WARNING, "%s Return code %d, Reason code %d.", message, returncode, reasoncode);
+        return returncode;
+    }
     if (returncode || reasoncode)
     {
         // syslog(LOG_ERR, "ERROR: %s  Return code %d, Reason code %d", message, returncode, reasoncode);
@@ -213,30 +267,20 @@ int handle_upgrade(int sockfd, char* signal_buf)
     recv(sockfd, recv_buf, SMALL_BUFFER_SIZE, 0);
     if ((returncode = send_file_to_server(sockfd, FILE_PATH_IUCV_SERVER))!= 0)
     {
-        printf("ERROR: Upgrade failed! Failed to send iucvserv file");
+        syslog(LOG_WARNING, "Upgrade failed! Failed to send iucvserv file");
         return returncode;
     }
-    if (strcmp(signal_buf, UPGRADE_NEEDED_SYSTEMV)==0)
+    /* iucvserd.service
+       All the supported distributions use systemd. Servers up to version 0.0.0.1
+       take RHEL x.6 and its rebuilds for RHEL 6 and ask for the SysV init script
+       (UPGRADE_NEEDED_SYSTEMV): send them the systemd unit too, which they store
+       as /etc/init.d/iucvserd.new, and that iucvupgrade.sh moves into place. */
+    sprintf(src_path, "%s/%s", FILE_PATH_IUCV_FOLDER, "iucvserd.service");
+    recv(sockfd, recv_buf, SMALL_BUFFER_SIZE, 0);
+    if ((returncode = send_file_to_server(sockfd, src_path))!= 0)
     {
-        // iucvserd
-        sprintf(src_path, "%s/%s", FILE_PATH_IUCV_FOLDER, "iucvserd");
-        recv(sockfd, recv_buf, SMALL_BUFFER_SIZE, 0);
-        if ((returncode = send_file_to_server(sockfd, src_path))!= 0)
-        {
-            printf("ERROR: Upgrade failed! Failed to send iucvserd file");
-            return returncode;
-        }
-    }
-    if (strcmp(signal_buf, UPGRADE_NEEDED_SYSTEMD)==0)
-    {
-        // iucvserd
-        sprintf(src_path, "%s/%s", FILE_PATH_IUCV_FOLDER, "iucvserd.service");
-        recv(sockfd, recv_buf, SMALL_BUFFER_SIZE, 0);
-        if ((returncode = send_file_to_server(sockfd, src_path))!= 0)
-        {
-            printf("ERROR: Upgrade failed! Failed to send iucvserd.service file");
-            return returncode;
-        }
+        syslog(LOG_WARNING, "Upgrade failed! Failed to send iucvserd.service file");
+        return returncode;
     }
     // iucvupgrade.sh, run by systemd as ExecReload= of iucvserd.service:
     // it must be executable, whatever the mode of the installed file.
@@ -244,7 +288,7 @@ int handle_upgrade(int sockfd, char* signal_buf)
     recv(sockfd, recv_buf, SMALL_BUFFER_SIZE, 0);
     if ((returncode = send_file_with_mode(sockfd, src_path, 0755))!= 0)
     {
-        printf("ERROR: Upgrade failed! Failed to send iucvupgrade.sh file");
+        syslog(LOG_WARNING, "Upgrade failed! Failed to send iucvupgrade.sh file");
         return returncode;
     }
     // syslog(LOG_INFO, "Successfully to send the upgrade files to server.\n");
@@ -396,6 +440,8 @@ int main(int argc, char *argv[])
     int need_reconnect = 1;
     int check_upgrade_version = 0;
     int connect_retries = UPGRADE_CONNECT_RETRIES;
+    int sysv_prepared = 0;
+    int got_data;
 
     /* Print the log to console and /var/log/messages */
     // openlog(NULL, LOG_CONS, 0);
@@ -472,8 +518,10 @@ int main(int argc, char *argv[])
         }
         /* Receive messages from server, to determine what should be done next */
         bzero(buffer,BUFFER_SIZE);
+        got_data = 0;
         while (n = recv(sockfd, buffer, BUFFER_SIZE,0) > 0)
         {
+            got_data = 1;
             //printf("result =%s\n",buffer);
             /* Check the result is NOT_AUTHORIZED_USERID */
             if (strncmp(buffer, "UNAUTHORIZED_ERROR", strlen("UNAUTHORIZED_ERROR")) == 0)
@@ -505,14 +553,36 @@ int main(int argc, char *argv[])
                            "running the command with its current server", argv[1]);
                     skip_upgrade = 1;
                     close(sockfd);
+                    wait_for_server();
                     need_reconnect = 1;
                     break;
                 }
                 //printf("Need to make %s upgrade!\n", buffer);
-                if ((returncode = handle_upgrade(sockfd, buffer)) != 0)
+                upgrading = 1;
+                returncode = handle_upgrade(sockfd, buffer);
+                upgrading = 0;
+                if (returncode != 0 && strcmp(buffer, UPGRADE_NEEDED_SYSTEMV) == 0 && !sysv_prepared)
                 {
+                    /* The current server keeps running: create /etc/init.d
+                       with it, and try the upgrade once more */
                     close(sockfd);
-                    return returncode;
+                    sysv_prepared = 1;
+                    returncode = prepare_sysv_upgrade(argv[1]);
+                    syslog(LOG_WARNING, "Created /etc/init.d on %s for the upgrade of its IUCV server, "
+                           "return code %d", argv[1], returncode);
+                    need_reconnect = 1;
+                    break;
+                }
+                if (returncode != 0)
+                {
+                    /* The current server keeps running: run the command with it */
+                    syslog(LOG_WARNING, "The IUCV server of %s could not be upgraded, "
+                           "running the command with its current server", argv[1]);
+                    skip_upgrade = 1;
+                    close(sockfd);
+                    wait_for_server();
+                    need_reconnect = 1;
+                    break;
                 }
                 need_reconnect = 1;
                 check_upgrade_version = 1;
@@ -592,6 +662,15 @@ int main(int argc, char *argv[])
                     return SOCKET_ERROR;
                 }
             }
+        }
+        /* During an upgrade, the server may close a connection before
+           accepting it (see wait_for_server()): connect again. */
+        if (!got_data && !need_reconnect && (check_upgrade_version || skip_upgrade || sysv_prepared) &&
+            connect_retries-- > 0)
+        {
+            close(sockfd);
+            wait_for_server();
+            need_reconnect = 1;
         }
     }
     close(sockfd);

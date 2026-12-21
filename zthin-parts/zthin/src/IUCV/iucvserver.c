@@ -237,61 +237,76 @@ int receive_file_from_client_with_rollback(int newsockfd, char *des_path)
     return returncode;
 }
 
-/* Get linux name and version
+/* Get the value of a key of /etc/os-release, without its quotes.
+* @param $1: the line, for example 'VERSION_ID="9.6"'
+*        $2: the key, for example "VERSION_ID"
+*        $3: where to copy the value
+*        $4: size of $3
+*
+* @return 1 if the line sets the key, 0 otherwise.
+*/
+static int get_os_release_value(const char *line, const char *key, char *value, size_t size)
+{
+    size_t keylen = strlen(key), len;
+    const char *start;
+
+    if (strncmp(line, key, keylen) != 0 || line[keylen] != '=')
+        return 0;
+    start = line + keylen + 1;
+    if (*start == '"' || *start == '\'')
+        start++;
+    len = strcspn(start, "\"'\n");
+    if (len >= size)
+        len = size - 1;
+    memcpy(value, start, len);
+    value[len] = '\0';
+    return 1;
+}
+
+/* Get linux name and version from /etc/os-release.
+*  RHEL rebuilds (AlmaLinux, Rocky Linux) have "rhel" in ID_LIKE.
 * @param
 *
-* @return struct lnx_dist
+* @return struct lnx_dist, with an empty name if the distribution is unknown
 */
 struct lnx_dist get_linux_version()
 {
     FILE *fp;
-    char buffer[BUFFER_SIZE];
+    char line[BUFFER_SIZE], id[BUFFER_SIZE] = "", id_like[BUFFER_SIZE] = "";
+    char version_id[BUFFER_SIZE] = "", ids[2 * BUFFER_SIZE + 4];
     struct lnx_dist linux_dist;
-    int i = 0;
 
-    bzero((char *) &linux_dist, sizeof(linux_dist));
-    // Get linux name
-    strcpy(buffer, "echo `cat /etc/*release|egrep -i 'Red|Suse|Ubuntu'`");
-    if (NULL != (fp=popen(buffer, "r")))
+    memset(&linux_dist, 0, sizeof(linux_dist));
+    if ((fp = fopen("/etc/os-release", "r")) == NULL)
     {
-        bzero(buffer, BUFFER_SIZE);
-        if (fgets(buffer, sizeof(buffer), fp) != NULL)
+        syslog(LOG_ERR, "ERROR: Failed to open /etc/os-release: %s", strerror(errno));
+        return linux_dist;
+    }
+    while (fgets(line, sizeof(line), fp) != NULL)
+    {
+        if (!get_os_release_value(line, "ID", id, sizeof(id)) &&
+            !get_os_release_value(line, "ID_LIKE", id_like, sizeof(id_like)))
         {
-            for (i = 0 ; i <= strlen(buffer) ; i++)
-            {
-                buffer[i] = toupper(buffer[i]);
-            }
-            if (strstr(buffer, "RED") != NULL)
-            {
-                strcpy(linux_dist.name, "Rhel");
-                // For rhel65, it doesn't have a "VERSION" line.
-                if (strstr(buffer, "6")!= NULL){
-                    linux_dist.version = 6;
-                }
-            }
-            else if (strstr(buffer, "SUSE") != NULL)
-            {
-                strcpy(linux_dist.name, "Suse");
-            }
-            else if (strstr(buffer, "UBUNTU") != NULL)
-            {
-                strcpy(linux_dist.name, "Ubuntu");
-            }
-            printf("name=%s\n", linux_dist.name);
+            get_os_release_value(line, "VERSION_ID", version_id, sizeof(version_id));
         }
     }
-    // Get linux version
-    strcpy(buffer, "echo `cat /etc/*release|grep ^VERSION`");
-    if ((linux_dist.version == 0) && (NULL != (fp=popen(buffer, "r"))))
+    fclose(fp);
+
+    /* Blank-delimited list of IDs, to match whole words only */
+    snprintf(ids, sizeof(ids), " %s %s ", id, id_like);
+    if (strstr(ids, " rhel ") != NULL)
     {
-        bzero(buffer, BUFFER_SIZE);
-        if (fgets(buffer, sizeof(buffer), fp) != NULL)
-        {
-            strtok(buffer,".");
-            linux_dist.version = atoi(buffer + strlen("VERSION=\""));
-            printf("version=%d\n", linux_dist.version);
-        }
+        strcpy(linux_dist.name, "Rhel");
     }
+    else if (strstr(ids, " sles ") != NULL || strstr(ids, " suse ") != NULL)
+    {
+        strcpy(linux_dist.name, "Suse");
+    }
+    else if (strstr(ids, " ubuntu ") != NULL)
+    {
+        strcpy(linux_dist.name, "Ubuntu");
+    }
+    linux_dist.version = atoi(version_id);
     return linux_dist;
 }
 /* When server's version is lower than client side server version,
@@ -314,13 +329,7 @@ int handle_upgrade(int sockfd, int newsockfd)
     sprintf(iucvservpath, "%s.new", IUCV_SERV_PATH);
 
     /* 1. Send upgrade needed signal to client.*/
-    if ((strcasecmp(linux_dist.name, "Rhel") == 0 && linux_dist.version < 7) ||
-            (strcasecmp(linux_dist.name, "Suse") == 0 && linux_dist.version < 12))
-    {
-        sprintf(iucvserdpath, "%s.new", IUCV_SERD_SYSTEMV_PATH);
-        strcpy(buffer, UPGRADE_NEEDED_SYSTEMV);
-    }
-    else if ((strcasecmp(linux_dist.name, "Rhel") == 0 && linux_dist.version >= 7)||
+    if ((strcasecmp(linux_dist.name, "Rhel") == 0 && linux_dist.version >= 7)||
             (strcasecmp(linux_dist.name, "Ubuntu") == 0))
     {
         sprintf(iucvserdpath, "%s.new", IUCV_SERD_SYSTEMD_PATH_RH7_UB);
@@ -366,18 +375,8 @@ int handle_upgrade(int sockfd, int newsockfd)
     close(newsockfd);
 
     /* 3. Execute restart service command which is got from client. if successfuly, this process will be killed.*/
-    if ((strcasecmp(linux_dist.name, "Rhel") == 0 && linux_dist.version < 7) ||
-            (strcasecmp(linux_dist.name, "Suse") == 0 && linux_dist.version < 12))
-    {
-        sprintf(buffer, "%s &", IUCV_UPGRADE_PATH);
-        syslog(LOG_INFO,"Execute upgrade command: %s.", buffer);
-        system(buffer);
-    }
-    else
-    {
-        syslog(LOG_INFO,"Execute upgrade command: systemctl reload iucvserd.");
-        system("systemctl reload iucvserd");
-    }
+    syslog(LOG_INFO,"Execute upgrade command: systemctl reload iucvserd.");
+    system("systemctl reload iucvserd");
     return 0;
 }
 

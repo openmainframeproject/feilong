@@ -40,6 +40,13 @@ esac
 serv=/usr/bin/iucvserv
 unit=$unit_dir/iucvserd.service
 
+# Servers up to version 0.0.0.1 take RHEL x.6 and its rebuilds for RHEL 6:
+# they store the systemd unit as /etc/init.d/iucvserd.new, and run this
+# script directly instead of reloading iucvserd.service.
+if [ -f /etc/init.d/iucvserd.new ]; then
+    mv -f /etc/init.d/iucvserd.new "$unit.new"
+fi
+
 # A new server that does not start (for example, built against a newer C
 # library than the one of this system) would cut the IUCV access to the
 # guest: keep the current server then.
