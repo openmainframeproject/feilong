@@ -46,11 +46,9 @@
 #define FILE_SENT_OVER "FILE_SENT_OVER"
 #define IUCV_SERVER_NEED_UPGRADE "need_upgrade"
 #define IUCV_SERV_PATH "/usr/bin/iucvserv"
-#define IUCV_SERD_SYSTEMV_PATH "/etc/init.d/iucvserd"
 #define IUCV_SERD_SYSTEMD_PATH_RH7_UB "/lib/systemd/system/iucvserd.service"
 #define IUCV_SERD_SYSTEMD_PATH_SL12 "/usr/lib/systemd/system/iucvserd.service"
 #define UPGRADE_NEEDED_SYSTEMD "UPGRADE_NEEDED_SYSTEMD"
-#define UPGRADE_NEEDED_SYSTEMV "UPGRADE_NEEDED_SYSTEMV"
 #define IUCV_UPGRADE_PATH "/var/lib/iucvupgrade.sh"
 
 /*ERROR defined*/
