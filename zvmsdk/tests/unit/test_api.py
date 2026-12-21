@@ -184,6 +184,22 @@ class SDKAPITestCase(base.SDKTestCase):
                                   '', '')
 
     @mock.patch("zvmsdk.vmops.VMOps.create_vm")
+    def test_guest_create_without_disk_list(self, create_vm):
+        vcpus = 1
+        memory = 1024
+        user_profile = 'profile'
+        max_cpu = 10
+        max_mem = '4G'
+
+        self.api.guest_create(self.userid, vcpus, memory,
+                              user_profile=user_profile, max_cpu=max_cpu,
+                              max_mem=max_mem)
+        create_vm.assert_called_once_with(self.userid, vcpus, memory,
+                                  [], user_profile, max_cpu, max_mem,
+                                  '', '', '', [], {}, '', None, '', '', '',
+                                  '', '')
+
+    @mock.patch("zvmsdk.vmops.VMOps.create_vm")
     def test_guest_create_with_logon_by(self, create_vm):
         vcpus = 1
         memory = 1024
