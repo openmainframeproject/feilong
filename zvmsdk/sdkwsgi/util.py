@@ -231,6 +231,15 @@ def handle_not_found_and_conflict(msg):
     return err
 
 
+def handle_not_found_and_already_exists(msg):
+    err = handle_not_found(msg)
+
+    if err == 0:
+        return handle_already_exists(msg)
+
+    return err
+
+
 def mask_tuple_password(message_list, secret="***"):
     """Replace password with *secret* in message."""
     retval = []
