@@ -31,7 +31,7 @@ int authorizationListAdd(int argC, char* argV[], struct _vmApiInternalContext* v
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tif";
-    char tempStr[1];
+    char tempStr[2];
 
     // Parse the command-line arguments
     // Options that have arguments are followed by a : character
@@ -135,7 +135,7 @@ int authorizationListQuery(int argC, char* argV[], struct _vmApiInternalContext*
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tif";
-    char tempStr[1];
+    char tempStr[2];
 
     // Parse the command-line arguments
     // Options that have arguments are followed by a : character
@@ -248,7 +248,7 @@ int authorizationListRemove(int argC, char* argV[], struct _vmApiInternalContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tif";
-    char tempStr[1];
+    char tempStr[2];
 
     // Parse the command-line arguments
     // Options that have arguments are followed by a : character

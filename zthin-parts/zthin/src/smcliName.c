@@ -29,7 +29,7 @@ int nameListAdd(int argC, char* argV[], struct _vmApiInternalContext* vmapiConte
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tn";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -115,7 +115,7 @@ int nameListDestroy(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -190,7 +190,7 @@ int nameListQuery(int argC, char* argV[], struct _vmApiInternalContext* vmapiCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:h?")) != -1)
@@ -267,7 +267,7 @@ int nameListRemove(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tn";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character

@@ -32,7 +32,7 @@ int virtualChannelConnectionCreate(int argC, char* argV[], struct _vmApiInternal
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvcd";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -130,7 +130,7 @@ int virtualChannelConnectionCreateDM(int argC, char* argV[], struct _vmApiIntern
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvc";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -221,7 +221,7 @@ int virtualChannelConnectionDelete(int argC, char* argV[], struct _vmApiInternal
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -303,7 +303,7 @@ int virtualChannelConnectionDeleteDM(int argC, char* argV[], struct _vmApiIntern
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -388,7 +388,7 @@ int virtualNetworkAdapterConnectLAN(int argC, char* argV[], struct _vmApiInterna
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvlo";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -483,7 +483,7 @@ int virtualNetworkAdapterConnectLANDM(int argC, char* argV[], struct _vmApiInter
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvnocm";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -577,7 +577,7 @@ int virtualNetworkAdapterConnectVswitch(int argC, char* argV[], struct _vmApiInt
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvn";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -667,7 +667,7 @@ int virtualNetworkAdapterConnectVswitchDM(int argC, char* argV[], struct _vmApiI
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvn";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -761,7 +761,7 @@ int virtualNetworkAdapterConnectVswitchExtended(int argC, char* argV[], struct _
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -869,7 +869,7 @@ int virtualNetworkAdapterCreate(int argC, char* argV[], struct _vmApiInternalCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvtd";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -967,7 +967,7 @@ int virtualNetworkAdapterCreateDM(int argC, char* argV[], struct _vmApiInternalC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvancm";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1074,7 +1074,7 @@ int virtualNetworkAdapterCreateExtended(int argC, char* argV[], struct _vmApiInt
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1209,7 +1209,7 @@ int virtualNetworkAdapterCreateExtendedDM(int argC, char* argV[], struct _vmApiI
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1349,7 +1349,7 @@ int virtualNetworkAdapterDelete(int argC, char* argV[], struct _vmApiInternalCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1433,7 +1433,7 @@ int virtualNetworkAdapterDeleteDM(int argC, char* argV[], struct _vmApiInternalC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1515,7 +1515,7 @@ int virtualNetworkAdapterDisconnect(int argC, char* argV[], struct _vmApiInterna
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1598,7 +1598,7 @@ int virtualNetworkAdapterDisconnectDM(int argC, char* argV[], struct _vmApiInter
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1681,7 +1681,7 @@ int virtualNetworkAdapterQuery(int argC, char* argV[], struct _vmApiInternalCont
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:v:h?")) != -1)
@@ -1805,7 +1805,7 @@ int virtualNetworkAdapterQueryExtended( int argC, char* argV[], struct _vmApiInt
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while (( option = getopt( argC, argV, "T:k:h?") ) != -1 )
@@ -1910,7 +1910,7 @@ int virtualNetworkLANAccess(int argC, char* argV[], struct _vmApiInternalContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tnoaup";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -2018,7 +2018,7 @@ int virtualNetworkLANAccessQuery(int argC, char* argV[], struct _vmApiInternalCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tno";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:n:o:h?")) != -1)
@@ -2111,7 +2111,7 @@ int virtualNetworkLANCreate(int argC, char* argV[], struct _vmApiInternalContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tnotp";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -2219,7 +2219,7 @@ int virtualNetworkLANDelete(int argC, char* argV[], struct _vmApiInternalContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tno";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -2305,7 +2305,7 @@ int virtualNetworkLANQuery(int argC, char* argV[], struct _vmApiInternalContext*
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tno";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:n:o:h?")) != -1)
@@ -2421,7 +2421,7 @@ int virtualNetworkOSAQuery(int argC, char* argV[], struct _vmApiInternalContext*
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tno";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[300];
 
     // These variables hold output messages until the end
@@ -2599,7 +2599,7 @@ int virtualNetworkVLANQueryStats(int argC, char* argV[], struct _vmApiInternalCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // These variables hold output messages until the end
@@ -2912,7 +2912,7 @@ int virtualNetworkVswitchCreate(int argC, char* argV[], struct _vmApiInternalCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "TnraicqetvpuLFRCPNYOMDGV";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -3153,7 +3153,7 @@ int virtualNetworkVswitchCreateExtended(int argC, char* argV[], struct _vmApiInt
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -3348,7 +3348,7 @@ int virtualNetworkVswitchDelete(int argC, char* argV[], struct _vmApiInternalCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "TnuLFRCPNYOMD";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -3503,7 +3503,7 @@ int virtualNetworkVswitchDeleteExtended(int argC, char* argV[], struct _vmApiInt
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -3604,7 +3604,7 @@ int virtualNetworkVswitchQuery(int argC, char* argV[], struct _vmApiInternalCont
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Ts";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:s:h?")) != -1)
@@ -3867,7 +3867,7 @@ int virtualNetworkVswitchQueryByteStats(int argC, char* argV[],
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
     int vswitchCount;
     int uplinkCount;
@@ -4089,7 +4089,7 @@ int virtualNetworkVswitchQueryExtended(int argC, char* argV[], struct _vmApiInte
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[1200];
 
     // These variables hold output messages until the end
@@ -4823,7 +4823,7 @@ int virtualNetworkVswitchQueryStats(int argC, char* argV[], struct _vmApiInterna
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[1200];
 
     // These variables hold output messages until the end
@@ -5120,7 +5120,7 @@ int virtualNetworkVswitchSet(int argC, char* argV[], struct _vmApiInternalContex
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "TnIvUraicqepuLFRCPNYOMDGVm";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -5384,7 +5384,7 @@ int virtualNetworkVswitchSetExtended(int argC, char* argV[], struct _vmApiIntern
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character

@@ -31,7 +31,7 @@ int imageIPLDeviceQuery(int argC, char* argV[], struct _vmApiInternalContext* vm
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tc";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:c:h?")) != -1)
@@ -115,7 +115,7 @@ int imagePerformanceQuery(int argC, char* argV[], struct _vmApiInternalContext* 
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tc";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     vmApiImagePerformanceQueryOutput* output2;
@@ -324,7 +324,7 @@ int ipAddrGet(int argC, char* argV[], struct _vmApiInternalContext* vmapiContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -388,7 +388,7 @@ int systemInfoQuery(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "h?")) != -1)
@@ -455,7 +455,7 @@ int systemIOQuery(int argC, char* argV[], struct _vmApiInternalContext* vmapiCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tc";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:c:h?")) != -1)
@@ -529,7 +529,7 @@ int systemPerformanceInfoQuery(int argC, char* argV[], struct _vmApiInternalCont
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "h?")) != -1)
@@ -597,7 +597,7 @@ int virtualNetworkQueryLAN(int argC, char* argV[], struct _vmApiInternalContext*
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "h?")) != -1)
@@ -660,7 +660,7 @@ int virtualNetworkQueryOSA(int argC, char* argV[], struct _vmApiInternalContext*
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "h?")) != -1)
@@ -732,7 +732,7 @@ int virtualNetworkVswitchQueryIUOStats(int argC, char* argV[],
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
     int vswitchCount;
     int uplinkCount;
@@ -887,7 +887,7 @@ int xCATCommandsIUO(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tc";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character

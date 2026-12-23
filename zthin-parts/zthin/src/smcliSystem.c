@@ -32,7 +32,7 @@ int systemConfigSyntaxCheck(int argC, char* argV[], struct _vmApiInternalContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -153,7 +153,7 @@ int systemDiskAccessibility(int argC, char* argV[], struct _vmApiInternalContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -254,7 +254,7 @@ int systemDiskAdd(int argC, char* argV[], struct _vmApiInternalContext* vmapiCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -361,7 +361,7 @@ int systemDiskQuery(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // These variables hold output messages until the end
@@ -548,7 +548,7 @@ int systemDiskIOQuery(int argC, char* argV[], struct _vmApiInternalContext* vmap
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, optString)) != -1)
@@ -667,7 +667,7 @@ int systemEQIDQuery(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // These variables hold output messages until the end
@@ -886,7 +886,7 @@ int systemFCPFreeQuery(int argC, char* argV[], struct _vmApiInternalContext* vma
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[1000];
 
     // These variables hold output messages until the end
@@ -1157,7 +1157,7 @@ int systemImagePerformanceQuery(int argC, char* argV[], struct _vmApiInternalCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tc";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     vmApiSystemImagePerformanceQueryOutput* output2;
@@ -1279,7 +1279,7 @@ int systemInformationQuery(int argC, char* argV[], struct _vmApiInternalContext*
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
     int bytesUsed = 0;
     int entryCount = 0;
@@ -1423,7 +1423,7 @@ int systemPageUtilizationQuery(int argC, char* argV[], struct _vmApiInternalCont
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // These variables hold output messages until the end
@@ -1677,7 +1677,7 @@ int systemPerformanceInformationQuery(int argC, char* argV[], struct _vmApiInter
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:k:h?")) != -1)
@@ -1777,7 +1777,7 @@ int systemPerformanceThresholdDisable(int argC, char* argV[], struct _vmApiInter
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1866,7 +1866,7 @@ int systemPerformanceThresholdEnable(int argC, char* argV[], struct _vmApiIntern
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -2022,7 +2022,7 @@ int systemRDRFileManage(int argC, char* argV[], struct _vmApiInternalContext* vm
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -2146,7 +2146,7 @@ int systemSCSIDiskAdd(int argC, char* argV[], struct _vmApiInternalContext* vmap
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -2260,7 +2260,7 @@ int systemSCSIDiskDelete(int argC, char* argV[], struct _vmApiInternalContext* v
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -2383,7 +2383,7 @@ int systemSCSIDiskQuery(int argC, char* argV[], struct _vmApiInternalContext* vm
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // These variables hold output messages until the end
@@ -2587,7 +2587,7 @@ int systemServiceQuery(int argC, char* argV[], struct _vmApiInternalContext* vma
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
     int bytesUsed = 0;
 
@@ -2715,7 +2715,7 @@ int systemShutdown(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:k:h?")) != -1)
@@ -2854,7 +2854,7 @@ int systemSpoolUtilizationQuery(int argC, char* argV[], struct _vmApiInternalCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // These variables hold output messages until the end
@@ -3107,7 +3107,7 @@ int systemWWPNQuery(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // These variables hold output messages until the end
