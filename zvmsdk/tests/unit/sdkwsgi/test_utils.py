@@ -69,6 +69,28 @@ class SDKWsgiUtilsTestCase(unittest.TestCase):
 
         self.assertEqual(404, ret)
 
+    def test_handle_not_found_and_already_exists(self):
+        missing_pool = {'overallRC': 8, 'rc': 420, 'rs': 8}
+        self.assertEqual(
+            404,
+            util.get_http_code_from_sdk_return(
+                missing_pool,
+                additional_handler=util.handle_not_found_and_already_exists))
+
+        existing_guest = {'overallRC': 8, 'rc': 400, 'rs': 8}
+        self.assertEqual(
+            409,
+            util.get_http_code_from_sdk_return(
+                existing_guest,
+                additional_handler=util.handle_not_found_and_already_exists))
+
+        other_err = {'overallRC': 8, 'rc': 403, 'rs': 403}
+        self.assertEqual(
+            500,
+            util.get_http_code_from_sdk_return(
+                other_err,
+                additional_handler=util.handle_not_found_and_already_exists))
+
     def test_mask_tuple_password(self):
         source = [
             ('Content-Type', 'text/html; charset=UTF-8'),
