@@ -295,6 +295,7 @@ Add disks to a guest.
 * Response code:
 
   HTTP status code 200 on success.
+  HTTP status code 404 if the disk pool does not exist.
 
 * Response contents:
 
@@ -1933,6 +1934,43 @@ Get host information.
 .. restapi_parameters:: parameters.yaml
 
   - output: host_info
+
+.. note::
+
+   When ``use_smapi`` is False, host info also includes paging and spool
+   allocation collected with ``QUERY ALLOC PAGE`` and ``QUERY ALLOC
+   SPOOL``. Those CP commands require privilege class D on the guest
+   that hosts Feilong. The new fields are:
+
+   * ``paging_total``, ``paging_used``, ``paging_available``,
+     ``paging_percent_used`` — paging-space pages from the CP SUMMARY
+     line. When CP abbreviates the SUMMARY counts (for example
+     ``4890K``) and every extent is exact, total and used are the exact
+     sums of the extents instead; the percentage is always CP's.
+     ``paging_available`` is total minus used.
+   * ``paging_volumes`` — one dict per PAGE extent (``volid``, ``rdev``,
+     ``extent_start``, ``extent_end``, ``total``, ``used``, ``high``,
+     ``percent_used``, ``draining``, ``active``, ``dump``, ``shared``,
+     ``not_found``).
+   * ``spool_total``, ``spool_used``, ``spool_available``,
+     ``spool_percent_used`` and ``spool_volumes`` — the same for SPOOL,
+     except that the SUMMARY counts are kept when a SHARED extent is
+     listed.
+
+   Each count is null, and each volume list is null, when vmcp is
+   unavailable, the guest lacks class D, or the output cannot be parsed.
+   Host info still succeeds in that case. With ``use_smapi`` left at its
+   default (True) the commands are not issued and the fields are null.
+
+   Each command is ``vmcp --buffer=256K``. vmcp's default 8 KB buffer
+   truncates any response larger than the buffer (vmcp prints the first
+   part, writes a truncation message to stderr, and exits with rc 2).
+   ``--buffer=256K`` avoids that for large QUERY ALLOC reports (vmcp
+   accepts 4K-1M). The result, including a failure,
+   is cached in the Feilong process for ``[monitor] cache_interval``
+   (default 300 seconds). Callers should not poll ``GET /host`` faster
+   than that interval if they need a new sample. There is no
+   background refresh.
 
 * Response sample:
 

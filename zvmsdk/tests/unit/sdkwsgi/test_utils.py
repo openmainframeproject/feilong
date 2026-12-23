@@ -61,6 +61,14 @@ class SDKWsgiUtilsTestCase(unittest.TestCase):
             additional_handler=util.handle_already_exists)
         self.assertEqual(500, ret)
 
+    def test_handle_not_found_for_missing_disk_pool(self):
+        msg = {'overallRC': 8, 'rc': 420, 'rs': 8}
+
+        ret = util.get_http_code_from_sdk_return(
+            msg, additional_handler=util.handle_not_found)
+
+        self.assertEqual(404, ret)
+
     def test_mask_tuple_password(self):
         source = [
             ('Content-Type', 'text/html; charset=UTF-8'),
