@@ -146,7 +146,13 @@ def handle_not_found(msg):
             LOG.debug('vswitch does not exist, change ret to 404')
             return 404
 
-        # overall rc: 4, rc: 5, rs: 402 means vswitch not exist
+        # overall rc: 8, rc: 420, rs: 8 means disk pool not exist
+        if (msg['overallRC'] == 8 and msg['rc'] == 420 and
+            msg['rs'] == 8):
+            LOG.debug('disk pool does not exist, change ret to 404')
+            return 404
+
+        # overall rc: 4, rc: 5, rs: 402 means disk pool not exist
         if (msg['overallRC'] == 4 and msg['rc'] == 5 and
             msg['rs'] == 402):
             LOG.debug('disk pool not exist, change ret to 404')

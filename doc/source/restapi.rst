@@ -295,6 +295,7 @@ Add disks to a guest.
 * Response code:
 
   HTTP status code 200 on success.
+  HTTP status code 404 if the disk pool does not exist.
 
 * Response contents:
 
