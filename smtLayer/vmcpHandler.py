@@ -23,6 +23,7 @@ import subprocess
 from smtLayer import msgs
 from smtLayer import vmUtils
 from zvmsdk import exception
+from zvmsdk import log
 
 modId = 'VCP'
 version = "1.0.0"
@@ -59,7 +60,7 @@ class VMCPHandler:
         """
         self._rh = rh
 
-    def _run(self, vmcp_args, tolerated=None, output=False):
+    def _run(self, vmcp_args, tolerated=None, output=False, timeout=None):
         """
         Execute one vmcp sub-command.
 
@@ -72,6 +73,11 @@ class VMCPHandler:
            tolerated - optional regex (str).  If the command fails and its
                        output matches, the failure is tolerated: nothing is
                        recorded in the request results and overallRC is 0.
+           timeout   - optional seconds.  Passed to check_output only when
+                       set, so existing callers keep the previous behavior.
+                       A timeout is a failure recorded in the request
+                       results, like any other failure; an optional caller
+                       such as _run_optional restores the results.
 
         Output:
            dict with keys:
@@ -84,10 +90,23 @@ class VMCPHandler:
         strCmd = ' '.join(cmd)
         rh.printSysLog("Invoking: " + strCmd)
         try:
-            raw = subprocess.check_output(
-                cmd, close_fds=True, stderr=subprocess.STDOUT)
+            run_kwargs = {"close_fds": True, "stderr": subprocess.STDOUT}
+            if timeout is not None:
+                run_kwargs["timeout"] = timeout
+            raw = subprocess.check_output(cmd, **run_kwargs)
             return {"response": bytes.decode(raw, errors='replace'),
                     "overallRC": 0}
+        except subprocess.TimeoutExpired as e:
+            err_text = (bytes.decode(e.output, errors='replace')
+                        if e.output else "Command timed out after %s seconds" % timeout)
+            msg = msgs.msg['0421'][1] % (
+                modId, strCmd, type(e).__name__, str(e))
+            rh.printLn("ES", msg)
+            rh.updateResults(msgs.msg['0421'][0])
+            result = {"response": "", "overallRC": 1}
+            if output:
+                result["output"] = err_text
+            return result
         except subprocess.CalledProcessError as e:
             err_text = (bytes.decode(e.output, errors='replace')
                         if e.output else "")
@@ -805,6 +824,81 @@ class VMCPHandler:
 
         return {"overallRC": rc, "response": "MEMORY_IN_USE=%d" % memory_in_use}
 
+    def _run_optional(self, vmcp_args):
+        """Run one vmcp command without failing the surrounding request.
+
+        _run records a hard error when the command fails.  Paging and
+        spool allocation are optional host-info fields, so a missing
+        class D privilege or a missing vmcp is taken back out of the
+        request results and reported as a warning.  The command goes
+        through _run with a short timeout so a hung vmcp cannot hold
+        the host-info cache lock.
+        """
+        rh = self._rh
+        saved = {}
+        for key in ('overallRC', 'rc', 'rs', 'errno', 'strError', 'response'):
+            if key in rh.results:
+                saved[key] = rh.results[key]
+        result = self._run(vmcp_args, output=True,
+                           timeout=_ALLOC_VMCP_TIMEOUT_SECONDS)
+        if result["overallRC"] != 0:
+            for key, value in saved.items():
+                rh.results[key] = value
+            detail = result.get("output") or result["response"]
+            detail = " ".join(detail.split())
+            if len(detail) > 200:
+                detail = detail[:200]
+            rh.printLn("WS", "VMCP %s failed: %s" % (
+                " ".join(vmcp_args), detail or "no output"))
+        return result
+
+    def query_alloc_page(self):
+        """QUERY ALLOC PAGE.  None when the data cannot be collected."""
+        return self._query_alloc("PAGE")
+
+    def query_alloc_spool(self):
+        """QUERY ALLOC SPOOL.  None when the data cannot be collected."""
+        return self._query_alloc("SPOOL")
+
+    def _query_alloc(self, alloc_type):
+        """Collect one QUERY ALLOC report.
+
+        One vmcp invocation.  Returns the dict from parse_alloc_response,
+        or None when vmcp is unavailable, the guest lacks privilege
+        class D, or the output cannot be parsed.
+
+        Paging and spool allocation are optional host-info fields, so an
+        unexpected exception (a bug) does not fail the host-info request:
+        it is logged with its traceback in the zvmsdk log, a warning is
+        added to the response, and None is returned.
+        """
+        rh = self._rh
+        label = alloc_type.lower()
+        rh.printSysLog("Enter VMCPHandler.query_alloc_%s" % label)
+        try:
+            result = self._run_optional(
+                [_ALLOC_BUFFER, "QUERY", "ALLOC", alloc_type])
+            if result["overallRC"] != 0:
+                rh.printSysLog(
+                    "Exit VMCPHandler.query_alloc_%s, no data" % label)
+                return None
+            parsed = parse_alloc_response(result["response"])
+            if parsed is None:
+                first = " ".join(result["response"].split())[:200]
+                suffix = (": " + first) if first else ""
+                rh.printLn(
+                    "WS",
+                    "QUERY ALLOC %s returned no usable allocation data%s" %
+                    (alloc_type, suffix))
+            rh.printSysLog("Exit VMCPHandler.query_alloc_%s" % label)
+            return parsed
+        except Exception as exc:
+            log.LOG.exception("Unexpected error in QUERY ALLOC %s",
+                              alloc_type)
+            rh.printLn("WS", "QUERY ALLOC %s failed with an unexpected "
+                       "error: %s" % (alloc_type, exc))
+            return None
+
     def ssi_info(self):
         """
         Query and collect z/VM SSI cluster information using VMCP.
@@ -1064,8 +1158,10 @@ class VMCPHandler:
         rh = self._rh
         rh.printSysLog("Enter VMCPHandler.query_vswitch_details")
 
-        # vmcp's default response buffer is 8 KB and larger output is
-        # truncated with an error, so request 1 MB for the per-NIC details.
+        # vmcp's default 8 KB buffer truncates any response larger than
+        # the buffer: vmcp prints the first part, writes a truncation
+        # message to stderr, and exits with rc 2.  Request 1 MB for the
+        # per-NIC details.  vmcp accepts buffer sizes from 4K to 1M.
         results = self._run(
             ["--buffer=1M", "QUERY", "VSWITCH", "DETAILS"])
         rc = results["overallRC"]
@@ -1475,3 +1571,300 @@ class VMCPHandler:
         rh.printSysLog("Exit VMCPHandler.uncouple_nic_for_guest, rc: %s"
                        % result['overallRC'])
         return result
+
+
+# QUERY ALLOC is IBM-defined privilege class D (Spooling Operator).
+# A user who lacks that class does not get a dedicated authorization
+# message: CP treats the unauthorized option as invalid and replies
+# HCP003E Invalid option.  HCP013E (conflicting option) and HCP1002E
+# (volume identifier does not exist) are other QUERY ALLOC errors.
+# Any HCPnnnE message is treated as a rejected command.  General users
+# typically have only class G.  Sites can reassign classes with
+# MODIFY COMMAND.
+_HCP_MESSAGE = re.compile(r'HCP[A-Z0-9]*\d{3,4}[EIW]', re.IGNORECASE)
+
+# vmcp's default 8 KB buffer truncates any response larger than the
+# buffer (vmcp prints the first part, writes a truncation message to
+# stderr, and exits with rc 2).  --buffer=256K avoids that for large
+# QUERY ALLOC reports (vmcp accepts 4K-1M).
+_ALLOC_BUFFER = "--buffer=256K"
+# QUERY ALLOC answers at once on a healthy system, but getHost holds the
+# host-info cache lock while both QUERY ALLOC calls run, so a hung vmcp
+# would block every host-info call.  With 5 seconds per call the lock is
+# held for 10 seconds at most.  The fields are optional: after a timeout
+# they are null until the cache expires ([monitor] cache_interval).
+_ALLOC_VMCP_TIMEOUT_SECONDS = 5
+_MAX_ALLOC_CHARS = 256 * 1024
+_MAX_ALLOC_LINES = 4096
+
+# z/VM 7.3/7.4 abbreviate large QUERY ALLOC counts (nnnnK, nnnnM, ...).
+# IBM docs do not state the base.  Observed output matches 1024:
+# 10,016 cylinders (1,802,880 pages) is shown as 1761K.  Abbreviated
+# values are rounded.
+_ALLOC_SUFFIX = {
+    '': 1,
+    'K': 1024,
+    'M': 1024 ** 2,
+    'G': 1024 ** 3,
+    'T': 1024 ** 4,
+    'P': 1024 ** 5,
+}
+_ALLOC_COUNT = re.compile(r'^(\d+(?:\.\d+)?)([KMGTP])?$', re.IGNORECASE)
+_ALLOC_PERCENT = re.compile(r'^(\d+(?:\.\d+)?)%$')
+_ALLOC_VOLID = re.compile(r'^[A-Z0-9@#$]{1,6}$', re.IGNORECASE)
+_ALLOC_RDEV = re.compile(r'^[0-9A-F]{1,4}$', re.IGNORECASE)
+_ALLOC_FLAGS = {'DR', 'D', 'ACT', 'DUMP', 'SHARED'}
+_ALLOC_SUMMARY = {'SUMMARY', 'USABLE', 'DRAINING'}
+
+
+def _alloc_count(token):
+    """Return an int page count, or None when the token is not one."""
+    if token == '-':
+        return None
+    match = _ALLOC_COUNT.match(token)
+    if not match:
+        return None
+    number = match.group(1)
+    value = float(number) if '.' in number else int(number)
+    suffix = (match.group(2) or '').upper()
+    try:
+        return int(value * _ALLOC_SUFFIX[suffix])
+    except OverflowError:
+        # A decimal too long for a float becomes inf.
+        return None
+
+
+def _alloc_percent(token):
+    """Return an int percent, or None."""
+    if not token or token == '-':
+        return None
+    match = _ALLOC_PERCENT.match(token)
+    if not match:
+        return None
+    try:
+        return int(float(match.group(1)))
+    except OverflowError:
+        # A decimal too long for a float becomes inf.
+        return None
+
+
+def _alloc_is_exact(token):
+    """True when a count token is a plain integer, not abbreviated."""
+    match = _ALLOC_COUNT.match(token)
+    return bool(match and not match.group(2) and '.' not in match.group(1))
+
+
+def _alloc_rounds_to(exact, token):
+    """True when exact is within one unit of the abbreviated token.
+
+    CP rounds abbreviated counts, so 5,007,000 pages may be shown as
+    4890K (5,007,360).  A plain token must match exactly.
+    """
+    value = _alloc_count(token)
+    if value is None:
+        return False
+    unit = _ALLOC_SUFFIX[(_ALLOC_COUNT.match(token).group(2) or '').upper()]
+    return abs(exact - value) < unit
+
+
+def _exact_extent_sums(volumes, exact_flags, total_token, used_token):
+    """Exact total and used from the extents, in place of a rounded SUMMARY.
+
+    Returns (total, used), or None to keep the SUMMARY values.  The sums
+    are used only when SUMMARY is abbreviated, every extent that counts
+    is exact, there is no SHARED extent (SUMMARY may or may not include
+    another SSI member's spool), and the sums round to SUMMARY, so a line
+    the parser did not recognize cannot lower the totals.
+    """
+    if _alloc_is_exact(total_token) and _alloc_is_exact(used_token):
+        return None
+    total = 0
+    used = 0
+    counted = False
+    for extent, exact in zip(volumes, exact_flags):
+        if extent["shared"]:
+            return None
+        if extent["not_found"]:
+            continue
+        if not exact:
+            return None
+        total += extent["total"]
+        used += extent["used"]
+        counted = True
+    if not counted:
+        return None
+    if not (_alloc_rounds_to(total, total_token) and
+            _alloc_rounds_to(used, used_token)):
+        return None
+    return total, used
+
+
+def _split_alloc_flags(parts):
+    """Split a QUERY ALLOC data line into value tokens and flag words."""
+    data = list(parts)
+    flags = []
+    if (len(data) >= 2 and data[-2].upper() == 'NOT' and
+            data[-1].upper() == 'FOUND'):
+        flags.append('NOT_FOUND')
+        data = data[:-2]
+    while data and data[-1].upper() in _ALLOC_FLAGS:
+        flags.append(data[-1].upper())
+        data.pop()
+    return data, flags
+
+
+def _alloc_extent(volid, rdev, fields, flags):
+    """Build one extent dict from the six value columns."""
+    return {
+        "volid": volid or "",
+        "rdev": rdev or "",
+        "extent_start": _alloc_count(fields[0]),
+        "extent_end": _alloc_count(fields[1]),
+        "total": _alloc_count(fields[2]),
+        "used": _alloc_count(fields[3]),
+        "high": _alloc_count(fields[4]),
+        "percent_used": _alloc_percent(fields[5]),
+        "draining": ('DR' in flags or 'D' in flags),
+        "active": 'ACT' in flags,
+        "dump": 'DUMP' in flags,
+        "shared": 'SHARED' in flags,
+        "not_found": 'NOT_FOUND' in flags,
+    }
+
+
+def _alloc_totals(total, used, percent):
+    """Fill available, and percent when CP did not print one."""
+    available = None
+    if total is not None and used is not None:
+        available = total - used
+        if available < 0:
+            available = 0
+        if percent is None and total > 0:
+            percent = (used * 100) // total
+        elif percent is None:
+            percent = 0
+    return {
+        "total": total,
+        "used": used,
+        "available": available,
+        "percent_used": percent,
+    }
+
+
+def parse_alloc_response(text):
+    """Parse z/VM 7.3/7.4 QUERY ALLOC PAGE or QUERY ALLOC SPOOL output.
+
+    Response 2 in the CP Commands reference is a header, one line per
+    extent, then SUMMARY / usable / DRAINING totals.  volid and rdev are
+    repeated on every extent when the command is issued through vmcp
+    (DIAGNOSE X'08' into a buffer) and omitted on continuation lines
+    otherwise.  Counts may carry a K/M/G/T/P suffix.
+
+    Returns a dict with total, used, available, percent_used and volumes,
+    or None when the text is empty, an HCPxxx error, or not recognizable.
+    total and used come from SUMMARY; when SUMMARY is abbreviated and
+    the extents are exact, from the exact extent sums instead (see
+    _exact_extent_sums).  percent_used is always the SUMMARY value.
+    Text that is not recognizable does not raise; an exception from here
+    is a bug, and _query_alloc logs it.
+    """
+    if not text or not text.strip():
+        return None
+    if len(text) > _MAX_ALLOC_CHARS:
+        return None
+    if _HCP_MESSAGE.search(text):
+        return None
+
+    lines = text.splitlines()
+    if len(lines) > _MAX_ALLOC_LINES:
+        return None
+
+    summary = None
+    volumes = []
+    # Whether each extent's total and used were printed without
+    # abbreviation, for _exact_extent_sums.
+    exact_flags = []
+    current_volid = ""
+    current_rdev = ""
+
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        parts = stripped.split()
+        data, flags = _split_alloc_flags(parts)
+        # A row with a volume label, a device number and six values is
+        # an extent, even for a volume labeled USABLE (a valid label).
+        extent_row = (len(data) >= 8 and _ALLOC_VOLID.match(data[0]) and
+                      _ALLOC_RDEV.match(data[1]))
+        first = parts[0].upper()
+        if not extent_row and (first in ('EXTENT', 'VOLID') or
+                               first.startswith('-')):
+            continue
+        if not extent_row and first in _ALLOC_SUMMARY:
+            counts = []
+            tokens = []
+            percent = None
+            for token in parts[1:]:
+                if token.endswith('%'):
+                    percent = _alloc_percent(token)
+                else:
+                    count = _alloc_count(token)
+                    if count is not None:
+                        counts.append(count)
+                        tokens.append(token)
+            if len(counts) >= 2 and summary is None and first == 'SUMMARY':
+                summary = (counts[0], counts[1], percent, tokens[0], tokens[1])
+            continue
+
+        if extent_row:
+            current_volid = data[0]
+            current_rdev = data[1]
+            fields = data[2:8]
+        elif len(data) >= 6 and (data[0] == '-' or
+                                 _alloc_count(data[0]) is not None):
+            fields = data[0:6]
+        else:
+            continue
+        volumes.append(_alloc_extent(
+            current_volid, current_rdev, fields, flags))
+        exact_flags.append(_alloc_is_exact(fields[2]) and
+                           _alloc_is_exact(fields[3]))
+
+    if summary is not None:
+        total, used, percent, total_token, used_token = summary
+        exact = _exact_extent_sums(volumes, exact_flags,
+                                   total_token, used_token)
+        if exact is not None:
+            total, used = exact
+        totals = _alloc_totals(total, used, percent)
+    else:
+        total = 0
+        used = 0
+        summed = False
+        incomplete = False
+        for extent in volumes:
+            if extent["shared"] or extent["not_found"]:
+                continue
+            if extent["total"] is None or extent["used"] is None:
+                # An extent CP did not mark shared or not-found, but whose
+                # counts did not parse, must not be dropped from a sum that
+                # is then reported as the host total.
+                incomplete = True
+                continue
+            total += extent["total"]
+            used += extent["used"]
+            summed = True
+        if incomplete:
+            totals = _alloc_totals(None, None, None)
+        elif summed:
+            totals = _alloc_totals(total, used, None)
+        elif volumes and all(item["not_found"] for item in volumes):
+            totals = _alloc_totals(0, 0, 0)
+        elif volumes:
+            totals = _alloc_totals(None, None, None)
+        else:
+            return None
+
+    totals["volumes"] = volumes
+    return totals
