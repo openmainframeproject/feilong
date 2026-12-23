@@ -188,6 +188,8 @@ instead of SMAPI:
 - QUERY VSWITCH DETAILS       (vswitch network byte statistics)
 - QUERY SSI                   (SSI cluster query)
 - QUERY FRAMES                (LPAR memory in use)
+- QUERY ALLOC PAGE            (paging-space allocation, privilege class D)
+- QUERY ALLOC SPOOL           (spool-space allocation, privilege class D)
 - VMRELOCATE MOVE             (live guest relocation)
 - QUERY PROCESSORS EXPANDED   (host CPU counting)
 - QUERY OSA                   (OSA device query)
@@ -442,6 +444,14 @@ the backend.
 When this value is below or equal to zero, the cache
 will be disabled and each inspect call will need to call the backend
 utilities to get the inspected guest's monitor data.
+
+When use_smapi is False, the same interval applies to the paging and
+spool allocation in host info (QUERY ALLOC PAGE and QUERY ALLOC SPOOL):
+the result, including a failure such as a missing class D privilege,
+is reused for this many seconds, so callers should not poll host info
+faster than this interval if they need a new sample. There is no
+background refresh. When this value is below or equal to zero, CP is
+queried on every host-info call.
         '''
         ),
     # wsgi options

@@ -22,6 +22,48 @@
          "hypervisor_hostname": "OPNSTK2",
          "hypervisor_version": 640,
          "disk_used": 566,
-         "memory_mb_used": 0.0
+         "memory_mb_used": 0.0,
+         "paging_total": 1201680,
+         "paging_used": 17104,
+         "paging_available": 1184576,
+         "paging_percent_used": 1,
+         "paging_volumes": [
+              {
+                   "volid": "PAG001",
+                   "rdev": "1100",
+                   "extent_start": 1,
+                   "extent_end": 6676,
+                   "total": 1201680,
+                   "used": 17104,
+                   "high": 25032,
+                   "percent_used": 1,
+                   "draining": false,
+                   "active": false,
+                   "dump": false,
+                   "shared": false,
+                   "not_found": false
+              }
+         ],
+         "spool_total": 90000,
+         "spool_used": 4500,
+         "spool_available": 85500,
+         "spool_percent_used": 5,
+         "spool_volumes": [
+              {
+                   "volid": "SPL001",
+                   "rdev": "1200",
+                   "extent_start": 1,
+                   "extent_end": 500,
+                   "total": 90000,
+                   "used": 4500,
+                   "high": 4600,
+                   "percent_used": 5,
+                   "draining": false,
+                   "active": false,
+                   "dump": false,
+                   "shared": false,
+                   "not_found": false
+              }
+         ]
     }
 }
