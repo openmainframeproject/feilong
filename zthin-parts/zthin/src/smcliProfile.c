@@ -32,7 +32,7 @@ int profileCreateDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tf";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -152,7 +152,7 @@ int profileDeleteDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -230,7 +230,7 @@ int profileLockDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -317,7 +317,7 @@ int profileLockQueryDM(int argC, char* argV[], struct _vmApiInternalContext* vma
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // These variables hold output messages until the end
@@ -491,7 +491,7 @@ int profileQueryDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "-T:h?")) != -1)
@@ -582,7 +582,7 @@ int profileReplaceDM(int argC, char* argV[], struct _vmApiInternalContext* vmapi
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tf";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -703,7 +703,7 @@ int profileUnlockDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character

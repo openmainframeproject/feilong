@@ -32,7 +32,7 @@ int checkAuthentication(int argC, char* argV[], struct _vmApiInternalContext* vm
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "up";
-    char tempStr[1];
+    char tempStr[2];
 
     // Parse the command-line arguments
     // Options that have arguments are followed by a : character

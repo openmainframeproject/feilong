@@ -47,6 +47,10 @@ New features to be released with Feilong 1.6.7 (not yet released):
 * Roll back newly created guest directory entry and database record if
   guest creation fails.
 
+* ``zthin`` is built with ``-O2`` by default and honours ``CFLAGS`` and
+  ``LDFLAGS``; ``smcli`` no longer aborts on an invalid option when built
+  with ``_FORTIFY_SOURCE``.
+
 * RHEL 10, SLES 16, Ubuntu 24.04 and 26.04 support. The network of RHEL 9
   and later and of SLES 16 is configured with NetworkManager keyfiles.
 
