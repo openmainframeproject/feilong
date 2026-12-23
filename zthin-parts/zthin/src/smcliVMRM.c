@@ -35,7 +35,7 @@ int vmrmConfigurationQuery(int argC, char* argV[], struct _vmApiInternalContext*
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tctd";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:c:t:d:h?")) != -1)
@@ -143,7 +143,7 @@ int vmrmConfigurationUpdate(int argC, char* argV[], struct _vmApiInternalContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tctdsu";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     FILE * fp;
@@ -334,7 +334,7 @@ int vmrmMeasurementQuery(int argC, char* argV[], struct _vmApiInternalContext* v
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:h?")) != -1)

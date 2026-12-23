@@ -37,7 +37,7 @@ int ssiQuery(int argC, char* argV[], struct _vmApiInternalContext* vmapiContextP
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // These variables hold output messages until the end

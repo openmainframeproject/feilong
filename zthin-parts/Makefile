@@ -1,5 +1,6 @@
 DEBUG = -g
-CFLAGS = -fPIC -I/usr/include/tirpc
+CFLAGS ?= -O2 -g
+override CFLAGS += -fPIC -I/usr/include/tirpc
 LIB_DIR = $(RPM_BUILD_ROOT)/opt/zthin/lib
 BIN_DIR = $(RPM_BUILD_ROOT)/opt/zthin/bin
 LD_DIR = $(RPM_BUILD_ROOT)/etc/ld.so.conf.d
@@ -955,51 +956,51 @@ smcliUnDocumented.o : $(SRC_DIR)smcliUnDocumented.c
 # CIKADA object files
 #------------------------------------------------------------------------------------------------------------------------------------------------------
 ckddecode.o : $(SRC_DIR)ckddecode.c
-	gcc -c -Wall -std=c99 -O2 $(DEBUG) -I$(INCLUDE_DIR) $(SRC_DIR)ckddecode.c
+	gcc -c $(CFLAGS) -Wall -std=c99 $(DEBUG) -I$(INCLUDE_DIR) $(SRC_DIR)ckddecode.c
 ckdencode.o : $(SRC_DIR)ckdencode.c
-	gcc -c -Wall -std=c99 -O2 $(DEBUG) -I$(INCLUDE_DIR) $(SRC_DIR)ckdencode.c
+	gcc -c $(CFLAGS) -Wall -std=c99 $(DEBUG) -I$(INCLUDE_DIR) $(SRC_DIR)ckdencode.c
 ckdhex.o : $(SRC_DIR)ckdhex.c
-	gcc -c -Wall -std=c99 -O2 $(DEBUG) -I$(INCLUDE_DIR) $(SRC_DIR)ckdhex.c
+	gcc -c $(CFLAGS) -Wall -std=c99 $(DEBUG) -I$(INCLUDE_DIR) $(SRC_DIR)ckdhex.c
 
 #------------------------------------------------------------------------------------------------------------------------------------------------------
 # IUCV files
 #------------------------------------------------------------------------------------------------------------------------------------------------------
 iucvserv : iucvserver.o
-	gcc -o iucvserv   iucvserver.o
+	gcc $(LDFLAGS) -o iucvserv   iucvserver.o
 iucvserver.o : $(SRC_DIR)/IUCV/iucvserver.c
-	gcc -c  $(DEBUG) -I$(INCLUDE_DIR)IUCV/ $(SRC_DIR)IUCV/iucvserver.c
+	gcc -c $(CFLAGS) $(DEBUG) -I$(INCLUDE_DIR)IUCV/ $(SRC_DIR)IUCV/iucvserver.c
 
 iucvclnt : iucvclient.o
-	gcc -o iucvclnt   iucvclient.o
+	gcc $(LDFLAGS) -o iucvclnt   iucvclient.o
 iucvclient.o : $(SRC_DIR)/IUCV/iucvclient.c
-	gcc -c $(DEBUG) -I$(INCLUDE_DIR)IUCV/ $(SRC_DIR)IUCV/iucvclient.c
+	gcc -c $(CFLAGS) $(DEBUG) -I$(INCLUDE_DIR)IUCV/ $(SRC_DIR)IUCV/iucvclient.c
 
 #-----------------------------------------------------------------------
 # Libraries
 #-----------------------------------------------------------------------
 $(ZTHINLIB) : $(SM_OBJECTS) $(UTILS_OBJECTS) $(VMAPI_OBJECTS)
-	gcc -Wl,-d -shared -pthread -ldl -o $(ZTHINLIB) $(SM_OBJECTS) $(UTILS_OBJECTS) $(VMAPI_OBJECTS)
+	gcc $(LDFLAGS) -Wl,-d -shared -pthread -ldl -o $(ZTHINLIB) $(SM_OBJECTS) $(UTILS_OBJECTS) $(VMAPI_OBJECTS)
 
 #-----------------------------------------------------------------------
 # Executables
 #-----------------------------------------------------------------------
 
 ckddecode : ckddecode.o
-	gcc -o ckddecode  -Wall  ckddecode.o
+	gcc $(LDFLAGS) -o ckddecode  -Wall  ckddecode.o
 
 ckdencode : ckdencode.o
-	gcc -o ckdencode  -Wall  ckdencode.o
+	gcc $(LDFLAGS) -o ckdencode  -Wall  ckdencode.o
 
 ckdhex : ckdhex.o
-	gcc -o ckdhex  -Wall  ckdhex.o
+	gcc $(LDFLAGS) -o ckdhex  -Wall  ckdhex.o
 
 syncfileutil : syncfileutil.o
-	gcc -o syncfileutil syncfileutil.o
+	gcc $(LDFLAGS) -o syncfileutil syncfileutil.o
 syncfileutil.o : $(SRC_DIR)syncfileutil.c
-	gcc -c $(DEBUG) -I$(INCLUDE_DIR) $(SRC_DIR)syncfileutil.c
+	gcc -c $(CFLAGS) $(DEBUG) -I$(INCLUDE_DIR) $(SRC_DIR)syncfileutil.c
 
 smcli :smcli.o $(SMCLI_OBJECTS) $(UTILS_OBJECTS) $(ZTHINLIB)
-	gcc -o smcli $(UTILS_OBJECTS) $(SMCLI_OBJECTS)  -L./ -lzthin $(LINK_TIRPC) -ldl
+	gcc $(LDFLAGS) -o smcli $(UTILS_OBJECTS) $(SMCLI_OBJECTS)  -L./ -lzthin $(LINK_TIRPC) -ldl
 
 #-----------------------------------------------------------------------
 # Install

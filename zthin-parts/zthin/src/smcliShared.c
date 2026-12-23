@@ -30,7 +30,7 @@ int sharedMemoryAccessAddDM(int argC, char* argV[], struct _vmApiInternalContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Ts";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -113,7 +113,7 @@ int sharedMemoryAccessQueryDM(int argC, char* argV[], struct _vmApiInternalConte
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Ts";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:s:h?")) != -1)
@@ -196,7 +196,7 @@ int sharedMemoryAccessRemoveDM(int argC, char* argV[], struct _vmApiInternalCont
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Ts";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -283,7 +283,7 @@ int sharedMemoryCreate(int argC, char* argV[], struct _vmApiInternalContext* vma
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tsbetmi";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -404,7 +404,7 @@ int sharedMemoryDelete(int argC, char* argV[], struct _vmApiInternalContext* vma
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Ts";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -484,7 +484,7 @@ int sharedMemoryQuery(int argC, char* argV[], struct _vmApiInternalContext* vmap
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Ts";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // These variables hold output messages until the end
@@ -634,7 +634,7 @@ int sharedMemoryReplace(int argC, char* argV[], struct _vmApiInternalContext* vm
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tsi";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character

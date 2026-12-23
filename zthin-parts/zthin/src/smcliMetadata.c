@@ -32,7 +32,7 @@ int metadataDelete(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -121,7 +121,7 @@ int metadataGet(int argC, char* argV[], struct _vmApiInternalContext* vmapiConte
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, optString)) != -1)
@@ -224,7 +224,7 @@ int metadataSet(int argC, char* argV[],
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     const char * optString = "-T:k:h?";
@@ -359,7 +359,7 @@ int metadataSpaceQuery(int argC, char* argV[], struct _vmApiInternalContext* vma
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, optString)) != -1)

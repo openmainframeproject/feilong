@@ -48,7 +48,7 @@ int eventStreamAdd(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tde";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Count up the max number of arguments to create the array

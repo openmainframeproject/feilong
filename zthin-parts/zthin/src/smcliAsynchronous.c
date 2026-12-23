@@ -35,7 +35,7 @@ int asynchronousNotificationDisableDM(int argC, char* argV[], struct _vmApiInter
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Ttcpies";
-    char tempStr[1];
+    char tempStr[2];
 
     // Parse the command-line arguments
     // Options that have arguments are followed by a : character
@@ -167,7 +167,7 @@ int asynchronousNotificationEnableDM(int argC, char* argV[], struct _vmApiIntern
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Ttrcpies";
-    char tempStr[1];
+    char tempStr[2];
 
     // Parse the command-line arguments
     // Options that have arguments are followed by a : character
@@ -298,7 +298,7 @@ int asynchronousNotificationQueryDM(int argC, char* argV[], struct _vmApiInterna
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Ttcpies";
-    char tempStr[1];
+    char tempStr[2];
 
     // Parse the command-line arguments
     // Options that have arguments are followed by a : character

@@ -33,7 +33,7 @@ int deleteABENDDump(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Count up the max number of arguments to create the array

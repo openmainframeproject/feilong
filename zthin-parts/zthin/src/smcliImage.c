@@ -35,7 +35,7 @@ int imageActivate(int argC, char* argV[], struct _vmApiInternalContext* vmapiCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "-T:h?")) != -1)
@@ -128,7 +128,7 @@ int imageActiveConfigurationQuery(int argC, char* argV[], struct _vmApiInternalC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "-T:h?")) != -1)
@@ -269,7 +269,7 @@ int imageCPUDefine(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvt";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -369,7 +369,7 @@ int imageCPUDefineDM(int argC, char* argV[], struct _vmApiInternalContext* vmapi
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvbcdy";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
 
@@ -511,7 +511,7 @@ int imageCPUDelete(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -597,7 +597,7 @@ int imageCPUDeleteDM(int argC, char* argV[], struct _vmApiInternalContext* vmapi
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -685,7 +685,7 @@ int imageCPUQuery(int argC, char* argV[], struct _vmApiInternalContext* vmapiCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "-T:h?")) != -1)
@@ -797,7 +797,7 @@ int imageCPUQueryDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "-T:v:h?")) != -1)
@@ -911,7 +911,7 @@ int imageCPUSetMaximumDM(int argC, char* argV[], struct _vmApiInternalContext* v
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tm";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1011,7 +1011,7 @@ int imageCreateDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tfpwa";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1200,7 +1200,7 @@ int imageDeactivate(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tf";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1297,7 +1297,7 @@ int imageDeleteDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Te";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1388,7 +1388,7 @@ int imageDeviceDedicate(int argC, char* argV[], struct _vmApiInternalContext* vm
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "TvrR";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1487,7 +1487,7 @@ int imageDeviceDedicateDM(int argC, char* argV[], struct _vmApiInternalContext* 
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "TvrR";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1584,7 +1584,7 @@ int imageDeviceReset(int argC, char* argV[], struct _vmApiInternalContext* vmapi
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1668,7 +1668,7 @@ int imageDeviceUndedicate(int argC, char* argV[], struct _vmApiInternalContext* 
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1753,7 +1753,7 @@ int imageDeviceUndedicateDM(int argC, char* argV[], struct _vmApiInternalContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1837,7 +1837,7 @@ int imageDiskCopy(int argC, char* argV[], struct _vmApiInternalContext* vmapiCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -1929,7 +1929,7 @@ int imageDiskCopyDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "TtSsanmrwx";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -2075,7 +2075,7 @@ int imageDiskCreate(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvm";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -2183,7 +2183,7 @@ int imageDiskCreateDM(int argC, char* argV[], struct _vmApiInternalContext* vmap
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "TvtaruzmflRWM";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -2357,7 +2357,7 @@ int imageDiskDelete(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -2442,7 +2442,7 @@ int imageDiskDeleteDM(int argC, char* argV[], struct _vmApiInternalContext* vmap
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tve";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -2544,7 +2544,7 @@ int imageDiskQuery(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
     // Count up the max number of arguments to create the array
     while ((option = getopt(argC, argV, optString)) != -1) {
@@ -2675,7 +2675,7 @@ int imageDiskShare(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvtrap";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -2794,7 +2794,7 @@ int imageDiskShareDM(int argC, char* argV[], struct _vmApiInternalContext* vmapi
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvtrap";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -2908,7 +2908,7 @@ int imageDiskUnshare(int argC, char* argV[], struct _vmApiInternalContext* vmapi
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -2996,7 +2996,7 @@ int imageDiskUnshareDM(int argC, char* argV[], struct _vmApiInternalContext* vma
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvtr";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -3094,7 +3094,7 @@ int imageIPLDeleteDM(int argC, char* argV[], struct _vmApiInternalContext* vmapi
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -3173,7 +3173,7 @@ int imageIPLQueryDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "-T:h?")) != -1)
@@ -3259,7 +3259,7 @@ int imageIPLSetDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tslp";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -3365,7 +3365,7 @@ int imageLockDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiConte
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -3463,7 +3463,7 @@ int imageLockQueryDM(int argC, char* argV[], struct _vmApiInternalContext* vmapi
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // These variables hold output messages until the end
@@ -3643,7 +3643,7 @@ int imageMDISKLinkQuery(int argC, char* argV[], struct _vmApiInternalContext* vm
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // These variables hold output messages until the end
@@ -3801,7 +3801,7 @@ int imageNameQueryDM(int argC, char* argV[], struct _vmApiInternalContext* vmapi
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "h?")) != -1)
@@ -3871,7 +3871,7 @@ int imagePasswordSetDM(int argC, char* argV[], struct _vmApiInternalContext* vma
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tp";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -3958,7 +3958,7 @@ int imagePause(int argC, char* argV[], struct _vmApiInternalContext* vmapiContex
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -4071,7 +4071,7 @@ int imageQueryActivateTime(int argC, char* argV[], struct _vmApiInternalContext*
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tf";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "-T:f:h?")) != -1)
@@ -4166,7 +4166,7 @@ int imageQueryDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiCont
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "-T:h?")) != -1)
@@ -4251,7 +4251,7 @@ int imageRecycle(int argC, char* argV[], struct _vmApiInternalContext* vmapiCont
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -4341,7 +4341,7 @@ int imageReplaceDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tf";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -4589,7 +4589,7 @@ int imageSCSICharacteristicsDefineDM(int argC, char* argV[], struct _vmApiIntern
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tbklpsd";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -4732,7 +4732,7 @@ int imageSCSICharacteristicsQueryDM(int argC, char* argV[], struct _vmApiInterna
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "-T:h?")) != -1)
@@ -4839,7 +4839,7 @@ int imageStatusQuery(int argC, char* argV[], struct _vmApiInternalContext* vmapi
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "-T:h?")) != -1)
@@ -4925,7 +4925,7 @@ int imageUnlockDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -5025,7 +5025,7 @@ int imageVolumeAdd(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvlstopwcynmx";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -5187,7 +5187,7 @@ int imageVolumeDelete(int argC, char* argV[], struct _vmApiInternalContext* vmap
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tvlstopwcynmx";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -5345,7 +5345,7 @@ int imageVolumeShare(int argC, char* argV[], struct _vmApiInternalContext* vmapi
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Count up the max number of arguments to create the array
@@ -5466,7 +5466,7 @@ int imageVolumeSpaceDefineDM(int argC, char* argV[], struct _vmApiInternalContex
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tfgvszpy";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -5660,7 +5660,7 @@ int imageVolumeSpaceDefineExtendedDM(int argC, char* argV[], struct _vmApiIntern
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Count up the max number of arguments to create the array
@@ -5819,7 +5819,7 @@ int imageVolumeSpaceQueryDM(int argC, char* argV[], struct _vmApiInternalContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tqen";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "-T:q:e:n:h?")) != -1)
@@ -5934,7 +5934,7 @@ int imageVolumeSpaceQueryExtendedDM(int argC, char* argV[], struct _vmApiInterna
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
     // Count up the max number of arguments to create the array
     while ((option = getopt(argC, argV, optString)) != -1) {
@@ -6065,7 +6065,7 @@ int imageVolumeSpaceRemoveDM(int argC, char* argV[], struct _vmApiInternalContex
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tfrvg";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "-T:f:r:v:g:h?")) != -1)
@@ -6173,7 +6173,7 @@ int imageConsoleGet(int argC, char* argV[], struct _vmApiInternalContext* vmapiC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "-T:h?")) != -1)

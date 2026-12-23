@@ -27,7 +27,7 @@ int staticImageChangesActivateDM(int argC, char* argV[], struct _vmApiInternalCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -101,7 +101,7 @@ int staticImageChangesDeactivateDM(int argC, char* argV[], struct _vmApiInternal
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -175,7 +175,7 @@ int staticImageChangesImmediateDM(int argC, char* argV[], struct _vmApiInternalC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
