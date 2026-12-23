@@ -1061,7 +1061,7 @@ class SDKSMTClientTestCases(base.SDKTestCase):
               '--profile osdflt --maxCPU 10 --maxMemSize 4G --setIniStandbyRem '
               '--logonby lbyuser1:lbyuser2 --ipl cms '
               '--account "dummy account aaa" '
-              '--commandRDomain Z15ONLY')
+              '--commandRelocationDomain Z15ONLY')
         self._smtclient.create_vm(user_id, cpu, memory, disk_list, profile,
                                   max_cpu, max_mem, 'cms', '', '', [], {},
                                   account, [], '', '', 'Z15ONLY')

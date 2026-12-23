@@ -783,7 +783,7 @@ class SMTClient(object):
                 rd += ' --commandSetShare "%s"' % data
 
         if rdomain:
-            rd += ' --commandRDomain %s' % rdomain
+            rd += ' --commandRelocationDomain %s' % rdomain
 
         if pcif:
             v = pcif.split(':')
