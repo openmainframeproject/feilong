@@ -91,6 +91,14 @@ class SDKWsgiUtilsTestCase(unittest.TestCase):
                 other_err,
                 additional_handler=util.handle_not_found_and_already_exists))
 
+        # Other 404s (e.g., guest not found) are not mapped for guest_create
+        guest_not_found = {'overallRC': 8, 'rc': 400, 'rs': 4}
+        self.assertEqual(
+            500,
+            util.get_http_code_from_sdk_return(
+                guest_not_found,
+                additional_handler=util.handle_not_found_and_already_exists))
+
     def test_mask_tuple_password(self):
         source = [
             ('Content-Type', 'text/html; charset=UTF-8'),

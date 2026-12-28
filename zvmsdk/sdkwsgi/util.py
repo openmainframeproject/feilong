@@ -232,12 +232,14 @@ def handle_not_found_and_conflict(msg):
 
 
 def handle_not_found_and_already_exists(msg):
-    err = handle_not_found(msg)
+    if 'overallRC' in msg and 'rc' in msg and 'rs' in msg:
+        # overall rc: 8, rc: 420, rs: 8 means disk pool not exist
+        if (msg['overallRC'] == 8 and msg['rc'] == 420 and
+            msg['rs'] == 8):
+            LOG.debug('disk pool does not exist, change ret to 404')
+            return 404
 
-    if err == 0:
-        return handle_already_exists(msg)
-
-    return err
+    return handle_already_exists(msg)
 
 
 def mask_tuple_password(message_list, secret="***"):
