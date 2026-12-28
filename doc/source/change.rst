@@ -41,7 +41,7 @@ New features to be released with Feilong 1.6.7 (not yet released):
   and the new ``smcli Event_Subscribe`` command used by the sdkserver to
   collect them.
 
-* Guest creation: ``logon_by``, comments in the user directory, custom CPU
+* Guest creation: ``logon_by``, ``rdomain``, comments in the user directory, custom CPU
   share; DHCP for network interfaces.
 
 * Roll back newly created guest directory entry and database record if
