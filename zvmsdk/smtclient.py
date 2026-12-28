@@ -1295,10 +1295,13 @@ class SMTClient(object):
         # db query return metadata in tuple (metadata)
         os_version = 'UNKNOWN'
         for g in guests_in_db:
+            if not g or not str(g[0]).strip():
+                continue
             key, _, value = g[0].strip().partition('=')
             if key.lower() == 'os_version':
-                os_version = value.lower()
-            break
+                if value.strip():
+                    os_version = value.strip().lower()
+                break
         return os_version
 
     def guest_capture(self, userid, image_name, capture_type='rootonly',
