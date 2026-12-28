@@ -1295,8 +1295,9 @@ class SMTClient(object):
         # db query return metadata in tuple (metadata)
         os_version = 'UNKNOWN'
         for g in guests_in_db:
-            if 'os_version='.upper() in g[0].upper():
-                os_version = g[0].upper().strip().split('=')[1]
+            key, _, value = g[0].strip().partition('=')
+            if key.lower() == 'os_version':
+                os_version = value.lower()
             break
         return os_version
 
