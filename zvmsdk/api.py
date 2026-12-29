@@ -907,12 +907,16 @@ class SDKAPI(object):
             if (dest_zcc_userid is not None and
                     dest_zcc_userid.strip() != '' and
                     not is_rhcos):
-                cmd = ('echo -n %s > /etc/iucv_authorized_userid\n' %
+                cmd = ('echo -n %s > /etc/iucv_authorized_userid' %
                                                         dest_zcc_userid)
-                rc = self._smtclient.execute_cmd(userid, cmd)
-                if rc != 0:
-                    err_msg = ("Add authorization for new zcc failed")
+                try:
+                    self._smtclient.execute_cmd(userid, cmd)
+                except exception.SDKSMTRequestFailed as err:
+                    err_msg = ("Guest '%s' was migrated, but authorization "
+                               "for new zcc '%s' failed: %s" %
+                               (userid, dest_zcc_userid, err.format_message()))
                     LOG.error(err_msg)
+                    raise exception.SDKSMTRequestFailed(err.results, err_msg)
 
         if lgr_action.lower() == 'test':
             operation = "Test move guest '%s' to SSI '%s'" % (userid,

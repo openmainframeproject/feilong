@@ -1389,6 +1389,10 @@ Live migrate guest in z/VM SSI cluster.
 
   HTTP status code 200 on success.
 
+  HTTP status code 500 if the guest was migrated, but the authorization of
+  ``dest_zcc_userid`` failed. In this case, do not send the request again:
+  write the value of ``dest_zcc_userid`` to ``/etc/iucv_authorized_userid`` in the guest.
+
 * Response contents:
 
 Guest register

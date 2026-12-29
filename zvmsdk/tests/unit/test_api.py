@@ -1494,3 +1494,56 @@ class SDKAPITestCase(base.SDKTestCase):
                           self.api.guest_configure_network_interface_ip,
                           self.userid, 'rhel7', guest_network, '00000110')
         mock_del.assert_not_called()
+
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    @mock.patch('zvmsdk.api.LOG.error')
+    @mock.patch('zvmsdk.vmops.VMOps.live_migrate_vm')
+    @mock.patch('zvmsdk.database.GuestDbOperator.get_comments_by_userid')
+    @mock.patch('zvmsdk.database.GuestDbOperator.update_guest_by_userid')
+    @mock.patch('zvmsdk.database.GuestDbOperator.get_guest_by_userid')
+    @mock.patch('zvmsdk.smtclient.SMTClient.execute_cmd')
+    def test_guest_live_migrate_auth_success(self, mock_exec, mock_get_guest,
+                                             mock_update, mock_get_comments,
+                                             mock_migrate, mock_log_error,
+                                             mock_chk):
+        mock_chk.return_value = True
+        mock_get_comments.return_value = {}
+        mock_get_guest.return_value = (self.userid, '', 'rhel7')
+        dest_zcc = 'DESTZCC'
+
+        self.api.guest_live_migrate(self.userid, dest_zcc, 'SSI1', {}, 'move')
+
+        mock_log_error.assert_not_called()
+        mock_exec.assert_called_once()
+        cmd = mock_exec.call_args[0][1]
+        self.assertIn(dest_zcc, cmd)
+        self.assertFalse(cmd.endswith('\n'))
+
+    @mock.patch('zvmsdk.utils.check_userid_exist')
+    @mock.patch('zvmsdk.api.LOG.error')
+    @mock.patch('zvmsdk.vmops.VMOps.live_migrate_vm')
+    @mock.patch('zvmsdk.database.GuestDbOperator.get_comments_by_userid')
+    @mock.patch('zvmsdk.database.GuestDbOperator.update_guest_by_userid')
+    @mock.patch('zvmsdk.database.GuestDbOperator.get_guest_by_userid')
+    @mock.patch('zvmsdk.smtclient.SMTClient.execute_cmd')
+    def test_guest_live_migrate_auth_fail(self, mock_exec, mock_get_guest,
+                                            mock_update, mock_get_comments,
+                                            mock_migrate, mock_log_error,
+                                            mock_chk):
+        mock_chk.return_value = True
+        mock_get_comments.return_value = {}
+        mock_get_guest.return_value = (self.userid, '', 'rhel7')
+        dest_zcc = 'DESTZCC'
+        orig_err = 'smt auth error'
+        mock_exec.side_effect = exception.SDKSMTRequestFailed(
+            {'rc': 1, 'rs': 2}, orig_err)
+
+        with self.assertRaises(exception.SDKSMTRequestFailed) as cm:
+            self.api.guest_live_migrate(
+                self.userid, dest_zcc, 'SSI1', {}, 'move')
+
+        err_msg = cm.exception.format_message()
+        self.assertIn(self.userid, err_msg)
+        self.assertIn(dest_zcc, err_msg)
+        self.assertIn(orig_err, err_msg)
+        mock_log_error.assert_called_once_with(err_msg)
