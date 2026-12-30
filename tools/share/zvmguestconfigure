@@ -34,7 +34,7 @@
 # If nothing is specified then this function will not process any
 # configuration files in the reader.
 ###############################################################################
-version=2.0
+version=2.1
 authorizedSenders='*'
 
 function onlineDevice {
@@ -124,15 +124,24 @@ function pullReader {
 
     if [[ $type == "sh" ]]; then
       # Receiving shell
-      rc=$(/usr/sbin/vmur re -f $spoolid $file)
+      /usr/sbin/vmur re -f $spoolid $file
+      rc=$?
       /bin/bash $file
       exit_code=$?
       rm $file
     # Handle the cfgdrive.iso that punched by openstack nova-zvm-driver
     elif [[ $type == "iso" ]]; then
-      rc=$(/usr/sbin/vmur re -f $spoolid $file)
+      # Keep the spool file in the reader until setupIso has written the
+      # ISO image to disk: if the guest is stopped in between, the next
+      # start reads it again
+      /usr/sbin/vmur re -H -f $spoolid $file
+      rc=$?
+      if (( rc == 0 )); then
+        isoSpoolids+=($spoolid)
+      fi
     elif [[ $type == "doscript" ]]; then
-      rc=$(/usr/sbin/vmur re $spoolid $file)
+      /usr/sbin/vmur re $spoolid $file
+      rc=$?
       /bin/tar xf $file -C $transportdir
       rm $file
       /bin/bash invokeScript.sh
@@ -162,7 +171,12 @@ function setupIso {
   # If the ISO filesystem exists then create loop back device pointing
   # to the ISO9660 image
   if [[ -e $iso ]]; then
-    mv $iso $iso4cloudinit
+    if mv $iso $iso4cloudinit && sync; then
+      # The ISO image is on disk: the copies kept in the reader can go
+      for spoolid in "${isoSpoolids[@]}"; do
+        /usr/sbin/vmur pur -f $spoolid
+      done
+    fi
   fi
   
   # Setup the iso device only once
@@ -191,6 +205,7 @@ function setupIso {
 ############################################################################
 declare -x exit_code
 exit_code=0
+isoSpoolids=()
 case "$1" in
   start)
     echo "zvmguestconfigure is starting"
