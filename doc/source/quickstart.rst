@@ -726,11 +726,13 @@ setup should be made on BYOL for the z/VM SDK daemon to run.
   * /usr/sbin/cio_ignore
   * /usr/sbin/fdasd
   * /usr/sbin/fdisk
+  * /usr/sbin/blockdev
   * /usr/sbin/vmur
   * /usr/bin/mount
   * /usr/bin/umount
   * /usr/sbin/mkfs
   * /usr/sbin/mkfs.xfs
+  * /usr/sbin/mkswap
   * /usr/sbin/dasdfmt
   * /opt/zthin/bin/unpackdiskimage
   * /opt/zthin/bin/creatediskimage
@@ -744,7 +746,7 @@ setup should be made on BYOL for the z/VM SDK daemon to run.
   .. code-block:: text
 
       # cat /etc/sudoers.d/sudoers-zvmsdk
-      zvmsdk ALL = (ALL) NOPASSWD:/usr/sbin/vmcp, /opt/zthin/bin/smcli, /usr/sbin/chccwdev, /usr/sbin/cio_ignore, /usr/sbin/fdasd, /usr/sbin/fdisk, /usr/sbin/vmur, /usr/bin/mount, /usr/bin/umount, /usr/sbin/mkfs, /usr/sbin/mkfs.xfs, /usr/sbin/dasdfmt, /opt/zthin/bin/unpackdiskimage, /opt/zthin/bin/creatediskimage, /opt/zthin/bin/linkdiskandbringonline, /opt/zthin/bin/offlinediskanddetach, /opt/zthin/bin/IUCV/iucvclnt, /opt/zthin/bin/refresh_bootmap
+      zvmsdk ALL = (ALL) NOPASSWD:/usr/sbin/vmcp, /opt/zthin/bin/smcli, /usr/sbin/chccwdev, /usr/sbin/cio_ignore, /usr/sbin/fdasd, /usr/sbin/fdisk, /usr/sbin/blockdev, /usr/sbin/vmur, /usr/bin/mount, /usr/bin/umount, /usr/sbin/mkfs, /usr/sbin/mkfs.xfs, /usr/sbin/mkswap, /usr/sbin/dasdfmt, /opt/zthin/bin/unpackdiskimage, /opt/zthin/bin/creatediskimage, /opt/zthin/bin/linkdiskandbringonline, /opt/zthin/bin/offlinediskanddetach, /opt/zthin/bin/IUCV/iucvclnt, /opt/zthin/bin/refresh_bootmap
 
 * Setup home directory
 
