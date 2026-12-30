@@ -1070,9 +1070,11 @@ class LinuxWickedDist(LinuxDist):
         return route_str
 
     def _get_cmd_str(self, address_read, address_write, address_data):
-        cmd_str = 'qeth_configure -l 0.0.%s ' % address_read.lower()
-        cmd_str += '0.0.%(write)s 0.0.%(data)s 1\n' % {'write':
-                address_write.lower(), 'data': address_data.lower()}
+        # chzdev writes the distribution's own 41-qeth udev rule, like
+        # qeth_configure, which calls it, but also when the device is
+        # already online
+        cmd_str = _chzdev_qeth_enable(address_read, address_write,
+                                      address_data)
         cmd_str += ('echo "0.0.%(read)s,0.0.%(write)s,0.0.%(data)s #`date`"'
                     ' >>/boot/zipl/active_devices.txt\n' % {'read':
                     address_read.lower(), 'write': address_write.lower(),
@@ -1181,65 +1183,11 @@ class LinuxWickedDist(LinuxDist):
         return cfg_str
 
     def _append_udev_rules_file(self, cfg_files, base_vdev):
-        rules_file_name = '/etc/udev/rules.d/51-qeth-0.0.%s.rules' % base_vdev
-        read_ch = '0.0.' + base_vdev
-        write_ch = '0.0.' + str(hex(int(base_vdev, 16) + 1))[2:]
-        data_ch = '0.0.' + str(hex(int(base_vdev, 16) + 2))[2:]
-        udev_rules_str = self._get_udev_rules(read_ch, write_ch, data_ch)
-        cfg_files.append((rules_file_name, udev_rules_str))
+        # the udev rule is written by chzdev, see _get_cmd_str()
+        pass
 
     def _get_udev_rules(self, channel_read, channel_write, channel_data):
-        """construct udev rules info."""
-        sub_str = '%(read)s %%k %(read)s %(write)s %(data)s qeth' % {
-                                      'read': channel_read,
-                                       'read': channel_read,
-                                       'write': channel_write,
-                                       'data': channel_data}
-        rules_str = '# Configure qeth device at'
-        rules_str += ' %(read)s/%(write)s/%(data)s\n' % {
-                             'read': channel_read,
-                             'write': channel_write,
-                             'data': channel_data}
-        rules_str += ('ACTION==\"add\", SUBSYSTEM==\"drivers\", KERNEL=='
-               '\"qeth\", IMPORT{program}=\"collect %s\"\n') % sub_str
-        rules_str += ('ACTION==\"add\", SUBSYSTEM==\"ccw\", KERNEL==\"'
-           '%(read)s\", IMPORT{program}="collect %(channel)s\"\n') % {
-                                 'read': channel_read, 'channel': sub_str}
-        rules_str += ('ACTION==\"add\", SUBSYSTEM==\"ccw\", KERNEL==\"'
-           '%(write)s\", IMPORT{program}=\"collect %(channel)s\"\n') % {
-                            'write': channel_write, 'channel': sub_str}
-        rules_str += ('ACTION==\"add\", SUBSYSTEM==\"ccw\", KERNEL==\"'
-           '%(data)s\", IMPORT{program}=\"collect %(channel)s\"\n') % {
-                                'data': channel_data, 'channel': sub_str}
-        rules_str += ('ACTION==\"remove\", SUBSYSTEM==\"drivers\", KERNEL==\"'
-           'qeth\", IMPORT{program}=\"collect --remove %s\"\n') % sub_str
-        rules_str += ('ACTION==\"remove\", SUBSYSTEM==\"ccw\", KERNEL==\"'
-           '%(read)s\", IMPORT{program}=\"collect --remove %(channel)s\"\n'
-                   ) % {'read': channel_read, 'channel': sub_str}
-        rules_str += ('ACTION==\"remove\", SUBSYSTEM==\"ccw\", KERNEL==\"'
-           '%(write)s\", IMPORT{program}=\"collect --remove %(channel)s\"\n'
-                   ) % {'write': channel_write, 'channel': sub_str}
-        rules_str += ('ACTION==\"remove\", SUBSYSTEM==\"ccw\", KERNEL==\"'
-           '%(data)s\", IMPORT{program}=\"collect --remove %(channel)s\"\n'
-                   ) % {'data': channel_data, 'channel': sub_str}
-        rules_str += ('TEST==\"[ccwgroup/%(read)s]\", GOTO=\"qeth-%(read)s'
-           '-end\"\n') % {'read': channel_read, 'read': channel_read}
-        rules_str += ('ACTION==\"add\", SUBSYSTEM==\"ccw\", ENV{COLLECT_'
-           '%(read)s}==\"0\", ATTR{[drivers/ccwgroup:qeth]group}=\"'
-           '%(read)s,%(write)s,%(data)s\"\n') % {
-                    'read': channel_read, 'read': channel_read,
-                    'write': channel_write, 'data': channel_data}
-        rules_str += ('ACTION==\"add\", SUBSYSTEM==\"drivers\", KERNEL==\"qeth'
-           '\", ENV{COLLECT_%(read)s}==\"0\", ATTR{[drivers/'
-           'ccwgroup:qeth]group}=\"%(read)s,%(write)s,%(data)s\"\n'
-           'LABEL=\"qeth-%(read)s-end\"\n') % {
-            'read': channel_read, 'read': channel_read, 'write': channel_write,
-            'data': channel_data, 'read': channel_read}
-        rules_str += ('ACTION==\"add\", SUBSYSTEM==\"ccwgroup\", KERNEL=='
-           '\"%s\", ATTR{layer2}=\"1\"\n') % channel_read
-        rules_str += ('ACTION==\"add\", SUBSYSTEM==\"ccwgroup\", KERNEL=='
-           '\"%s\", ATTR{online}=\"1\"\n') % channel_read
-        return rules_str
+        return ''
 
     def get_scp_string(self, root, fcp, wwpn, lun):
         return _sles_scp_string(root, fcp, wwpn, lun)
@@ -1260,16 +1208,25 @@ class LinuxWickedDist(LinuxDist):
         files = os.path.join(self._get_network_file_path(),
                              self._get_all_device_filename())
         cmd = '\nrm -f %s\n' % files
-        all_udev_rules_files = '/etc/udev/rules.d/51-qeth-0.0.*'
-        cmd += 'rm -f %s\n' % all_udev_rules_files
+        # 41-qeth: written by chzdev, for example for the network devices
+        # of the source guest of the image; 51-qeth: written by older
+        # versions of Feilong
+        cmd += ('rm -f /etc/udev/rules.d/41-qeth-0.0.* '
+                '/etc/udev/rules.d/51-qeth-0.0.*\n')
         cmd += '> /boot/zipl/active_devices.txt\n'
         return cmd
 
     def _delete_vdev_info(self, vdev):
         """handle udev rules file."""
         vdev = vdev.lower()
+        address_read = vdev.zfill(4)
+        address_write = str(hex(int(vdev, 16) + 1))[2:].zfill(4)
+        address_data = str(hex(int(vdev, 16) + 2))[2:].zfill(4)
+        # the 51-qeth rule was written by older versions of Feilong
         rules_file_name = '/etc/udev/rules.d/51-qeth-0.0.%s.rules' % vdev
         cmd = 'rm -f %s\n' % rules_file_name
+        cmd += ('chzdev -d qeth 0.0.%s:0.0.%s:0.0.%s\n' %
+                (address_read, address_write, address_data))
 
         address = '0.0.%s' % str(vdev).zfill(4)
         udev_file_name = '/etc/udev/rules.d/70-persistent-net.rules'
