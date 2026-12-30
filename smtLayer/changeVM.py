@@ -920,7 +920,9 @@ def removeDisk(rh):
         strCmd = "/sbin/vmcp detach " + rh.parms['vaddr']
         results = execCmdThruIUCV(rh, rh.userid, strCmd)
         if results['overallRC'] != 0:
-            if re.search('(^HCP\w\w\w040E)', results['response']):
+            # The CP message comes after the ULT...0316E prefix that
+            # execCmdThruIUCV() adds, so do not anchor the search.
+            if re.search(r'HCP\w\w\w040E', results['response']):
                 # Device does not exist, ignore the error
                 results = {'overallRC': 0, 'rc': 0, 'rs': 0, 'response': ''}
             else:
