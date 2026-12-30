@@ -1009,6 +1009,7 @@ class SDKAPI(object):
                ``CONF.zvm.default_admin_userid`` is used.
         """
         dedicate_vdevs = dedicate_vdevs or []
+        disk_list = disk_list or []
 
         userid = userid.upper()
         if logon_by:
