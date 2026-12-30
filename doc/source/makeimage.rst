@@ -237,9 +237,10 @@ Configuration of zvmguestconfigure on RHEL and SLES
 
 Perform the following steps:
 
-1. Log on your BYOL, and copy the zvmguestconfigure and zvmguestconfigure.service
-   script that are located at <zvmsdk_path>/python-zvm-sdk/tools/share/ folder
-   to your zLinux, where zvmsdk_path can be found at the section z/VM SDK install.
+1. Log on your BYOL, and copy the zvmguestconfigure script and the zvmguestconfigure.service
+   file to your zLinux. They are located in the /var/lib/zvmsdk/ folder of the
+   Feilong server if it was installed from packages, and in the tools/share/ folder
+   of the Feilong sources.
 
 2. Logon on your zLinux, change the script to specify the authorizedSenders in
    zvmguestconfigure file. It is recommended that this be set to a list of user IDs
@@ -272,9 +273,10 @@ Perform the following steps:
 Configuration of zvmguestconfigure on Ubuntu
 ............................................
 
-1. Logon your BYOL, and copy the zvmguestconfigure and zvmguestconfigure.service
-   script that are located at <zvmsdk_path>/python-zvm-sdk/tools/share/zvmguestconfigure
-   to your zLinux, where zvmsdk_path can be found at the section z/VM SDK install
+1. Logon your BYOL, and copy the zvmguestconfigure script and the zvmguestconfigure.service
+   file to your zLinux. They are located in the /var/lib/zvmsdk/ folder of the
+   Feilong server if it was installed from packages, and in the tools/share/ folder
+   of the Feilong sources.
 
 2. Logon your zLinux, change the script to specify the authorizedSenders in
    zvmguestconfigure file. It is recommended that this be set to a list of user IDs
