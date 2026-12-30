@@ -4180,7 +4180,16 @@ class SDKSMTClientTestCases(base.SDKTestCase):
         userid = 'TEST1'
         os_version = self._smtclient.get_os_version_from_userid(userid)
         db_list.assert_called_with(userid)
-        self.assertEqual('RHEL8.3', os_version)
+        self.assertEqual('rhel8.3', os_version)
+
+    @mock.patch.object(database.GuestDbOperator,
+                       'get_guest_metadata_with_userid')
+    def test_get_os_version_from_userid_mixed_case(self, db_list):
+        db_list.return_value = [(u'OS_Version=SLES15.7', u'')]
+        userid = 'TEST2'
+        os_version = self._smtclient.get_os_version_from_userid(userid)
+        db_list.assert_called_with(userid)
+        self.assertEqual('sles15.7', os_version)
 
     @mock.patch.object(database.GuestDbOperator,
                        'get_guest_metadata_with_userid')
