@@ -31,7 +31,7 @@ int processABENDDump(int argC, char* argV[], struct _vmApiInternalContext* vmapi
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character

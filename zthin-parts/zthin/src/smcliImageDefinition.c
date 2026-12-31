@@ -34,7 +34,7 @@ int imageDefinitionAsyncUpdates(int argC, char* argV[], struct _vmApiInternalCon
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Count the max number of arguments to create the array
@@ -143,7 +143,7 @@ int imageDefinitionCreateDM(int argC, char* argV[], struct _vmApiInternalContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Count up the max number of arguments to create the array
@@ -255,7 +255,7 @@ int imageDefinitionDeleteDM(int argC, char* argV[], struct _vmApiInternalContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Count up the max number of arguments to create the array
@@ -366,7 +366,7 @@ int imageDefinitionQueryDM(int argC, char* argV[], struct _vmApiInternalContext*
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
     rc = getSmapiLevel(vmapiContextP, "", &smapiLevel);
     if (rc != 0){
@@ -496,7 +496,7 @@ int imageDefinitionUpdateDM(int argC, char* argV[], struct _vmApiInternalContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Count up the max number of arguments to create the array

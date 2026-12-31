@@ -32,7 +32,7 @@ int queryABENDDump(int argC, char* argV[], struct _vmApiInternalContext* vmapiCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:k:h?")) != -1)
@@ -154,7 +154,7 @@ int queryAllDM(int argC, char* argV[], struct _vmApiInternalContext* vmapiContex
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:k:h?")) != -1)
@@ -308,7 +308,7 @@ int queryAPIFunctionalLevel(int argC, char* argV[], struct _vmApiInternalContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:h?")) != -1)
@@ -424,7 +424,7 @@ int queryAsynchronousOperationDM(int argC, char* argV[], struct _vmApiInternalCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Ti";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:i:h?")) != -1)
@@ -498,7 +498,7 @@ int queryDirectoryManagerLevelDM(int argC, char* argV[], struct _vmApiInternalCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "T";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:h?")) != -1)

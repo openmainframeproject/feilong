@@ -31,7 +31,7 @@ int directoryManagerLocalTagDefineDM(int argC, char* argV[], struct _vmApiIntern
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tnoa";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -128,7 +128,7 @@ int directoryManagerLocalTagDeleteDM(int argC, char* argV[], struct _vmApiIntern
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tn";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -211,7 +211,7 @@ int directoryManagerLocalTagQueryDM(int argC, char* argV[], struct _vmApiInterna
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tn";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:n:h?")) != -1)
@@ -292,7 +292,7 @@ int directoryManagerLocalTagSetDM(int argC, char* argV[], struct _vmApiInternalC
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tnv";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -387,7 +387,7 @@ int directoryManagerSearchDM(int argC, char* argV[], struct _vmApiInternalContex
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Ts";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:s:h?")) != -1)
@@ -477,7 +477,7 @@ int directoryManagerTaskCancelDM(int argC, char* argV[], struct _vmApiInternalCo
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Ti";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character

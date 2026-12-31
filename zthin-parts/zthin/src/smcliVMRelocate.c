@@ -34,7 +34,7 @@ int vmRelocate(int argC, char* argV[], struct _vmApiInternalContext* vmapiContex
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[150] = "";
 
     // Options that have arguments are followed by a : character
@@ -199,7 +199,7 @@ int vmRelocateImageAttributes(int argC, char* argV[], struct _vmApiInternalConte
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -309,7 +309,7 @@ int vmRelocateModify(int argC, char* argV[], struct _vmApiInternalContext* vmapi
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // Options that have arguments are followed by a : character
@@ -430,7 +430,7 @@ int vmRelocateStatus(int argC, char* argV[], struct _vmApiInternalContext* vmapi
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
     // These variables hold output messages until the end

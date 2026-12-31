@@ -29,7 +29,7 @@ int responseRecovery(int argC, char* argV[], struct _vmApiInternalContext* vmapi
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tf";
-    char tempStr[1];
+    char tempStr[2];
 
     // Options that have arguments are followed by a : character
     while ((option = getopt(argC, argV, "T:f:h?")) != -1)

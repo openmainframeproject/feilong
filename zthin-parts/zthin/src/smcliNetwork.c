@@ -32,7 +32,7 @@ int networkIpInterfaceCreate(int argC, char* argV[], struct _vmApiInternalContex
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
 	// Options that have arguments are followed by a : character
@@ -232,7 +232,7 @@ int networkIpInterfaceModify(int argC, char* argV[], struct _vmApiInternalContex
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
 	// Options that have arguments are followed by a : character
@@ -353,7 +353,7 @@ int networkIpInterfaceQuery(int argC, char* argV[], struct _vmApiInternalContext
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
 
 	// Options that have arguments are followed by a : character
 	while ((option = getopt(argC, argV, "T:k:h?")) != -1)
@@ -469,7 +469,7 @@ int networkIpInterfaceRemove(int argC, char* argV[], struct _vmApiInternalContex
 
     opterr = 0; // 0 =>Tell getopt to not display a mesage
     const char * argumentsRequired = "Tk";
-    char tempStr[1];
+    char tempStr[2];
     char strMsg[250];
 
 	// Options that have arguments are followed by a : character
