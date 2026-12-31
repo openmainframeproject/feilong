@@ -213,6 +213,8 @@ Create a VM in z/VM.
 * Response code:
 
   HTTP status code 200 on success.
+  HTTP status code 404 if the disk pool does not exist.
+  HTTP status code 409 if the guest already exists.
 
   If guest creation fails (for example, due to a database or minidisk error),
   the newly created user directory entry and database record are rolled back
